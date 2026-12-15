@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import BookingModal from "@/components/booking/BookingModal";
-import { SITE, buildWhatsAppLink } from "@/lib/site";
+import { SITE } from "@/lib/site";
+import { routeWhatsAppLink } from "@/lib/messages";
 import { isVehicleAvailable } from "@/lib/rates";
 import type { RouteContent } from "@/lib/route-content";
 import {
@@ -44,7 +45,7 @@ const INCLUDED = [
   { icon: Car, label: "Door-to-door pickup and drop-off" },
   { icon: Luggage, label: "Luggage assistance and generous boot space" },
   { icon: Clock, label: "Flight and traffic monitoring" },
-  { icon: CreditCard, label: "Cash, card or EFT - no hidden extras" },
+  { icon: CreditCard, label: "Bank EFT or Cash on pickup - no hidden extras" },
   { icon: ShieldCheck, label: "Fully insured, licensed chauffeurs" },
   { icon: Users, label: "Child seats on request at no charge" },
 ];
@@ -60,9 +61,13 @@ export default function RouteLandingPage({
   const { origin, destination, distanceKm, travelMinutes } = route;
   const showMinibus = isVehicleAvailable("minibus");
   const openBooking = () => setBookingOpen(true);
-  const whatsappLink = buildWhatsAppLink(
-    `Hello ${SITE.name}, I'd like a quote for a shuttle from ${origin.name} to ${destination.name}.`
-  );
+  const whatsappLink = routeWhatsAppLink({
+    origin: origin.name,
+    destination: destination.name,
+    distanceKm,
+    fareDisplay: route.sedan.display,
+    slug: route.slug,
+  });
 
   return (
     <div className="min-h-screen bg-[#FAFDFB]">

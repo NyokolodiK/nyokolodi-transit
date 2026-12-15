@@ -90,3 +90,23 @@ export function contactWhatsAppLink(input: ContactMessageInput): string {
 
   return buildWhatsAppLink(lines.join("\n"));
 }
+
+export interface RouteMessageInput {
+  origin: string;
+  destination: string;
+  distanceKm: number;
+  fareDisplay: string;
+  slug?: string;
+}
+
+export function routeWhatsAppLink(input: RouteMessageInput): string {
+  const lines = [
+    `Hello ${SITE.name}, I'd like to book a shuttle:`,
+    `- Route: ${input.origin} to ${input.destination} (~${input.distanceKm} km)`,
+    `- Estimated Sedan Fare: from ${input.fareDisplay}`,
+    `- Preferred Payment: Bank EFT / Cash`,
+    input.slug ? `- Source: /shuttle/${input.slug}` : "",
+  ].filter(Boolean);
+
+  return buildWhatsAppLink(lines.join("\n"));
+}

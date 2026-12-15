@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bookingWhatsAppLink } from "./messages";
+import { bookingWhatsAppLink, routeWhatsAppLink } from "./messages";
 
 test("bookingWhatsAppLink includes payment method when provided", () => {
   const url = bookingWhatsAppLink({
@@ -45,4 +45,20 @@ test("bookingWhatsAppLink formats cash payment method", () => {
 
   const decoded = decodeURIComponent(url);
   assert.match(decoded, /- Payment: Cash on Pickup/);
+});
+
+test("routeWhatsAppLink pre-fills route, fare, and SEO slug source", () => {
+  const url = routeWhatsAppLink({
+    origin: "Centurion",
+    destination: "OR Tambo Airport",
+    distanceKm: 45,
+    fareDisplay: "R495",
+    slug: "centurion-to-or-tambo-airport",
+  });
+
+  const decoded = decodeURIComponent(url);
+  assert.match(decoded, /Centurion to OR Tambo Airport \(~45 km\)/);
+  assert.match(decoded, /from R495/);
+  assert.match(decoded, /- Preferred Payment: Bank EFT \/ Cash/);
+  assert.match(decoded, /- Source: \/shuttle\/centurion-to-or-tambo-airport/);
 });
