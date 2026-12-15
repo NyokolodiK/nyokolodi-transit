@@ -1,6 +1,7 @@
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
-import { formatPaymentMethod } from "@/lib/payment";
+import { buildConfirmUrl } from "@/lib/confirm-booking";
+import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
 import { DetailsCard } from "./components/DetailsCard";
@@ -23,6 +24,9 @@ export default function BookingNotificationEmail(data: BookingNotification) {
         : undefined;
 
   const customerWhatsApp = `https://wa.me/${toWhatsAppNumber(data.phone)}`;
+  const paymentMethod = normalizePaymentMethod(data.paymentMethod);
+  const confirmUrl =
+    paymentMethod === "eft" ? buildConfirmUrl(data.reference) : null;
 
   return (
     <EmailLayout
@@ -60,6 +64,13 @@ export default function BookingNotificationEmail(data: BookingNotification) {
       />
 
       <Section>
+        {confirmUrl && (
+          <ActionButton
+            href={confirmUrl}
+            label="Confirm EFT Payment Received"
+            background={COLORS.brand}
+          />
+        )}
         <ActionButton
           href={`mailto:${data.email}?subject=${encodeURIComponent(
             `Your booking ${data.reference} – ${trip}`

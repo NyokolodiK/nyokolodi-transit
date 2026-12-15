@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { saveBooking } from "@/lib/bookings-store";
 import { sendCustomerConfirmation, sendNotification } from "@/lib/email";
 import type { NotificationPayload } from "@/lib/notification";
 import { normalizePaymentMethod } from "@/lib/payment";
@@ -84,6 +85,13 @@ export async function POST(request: Request) {
   }
 
   const payload = buildPayload(type, raw);
+
+  if (payload.type === "booking") {
+    const dbResult = await saveBooking(payload);
+    if (!dbResult.ok) {
+      console.error("[booking] Supabase save failed:", dbResult.error);
+    }
+  }
 
   const result = await sendNotification(payload);
 
