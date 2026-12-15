@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { ArrowRight, Calendar, Clock, Mail, Route } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Banknote, Building2, Calendar, Clock, Mail, Route } from "lucide-react";
+import { fetchDrivingDistance } from "@/lib/api/distance";
+import { ApiError } from "@/lib/api/http";
+import {
+  DEFAULT_PAYMENT_METHOD,
+  PAYMENT_LABELS,
+  PaymentMethod,
+} from "@/lib/payment";
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
@@ -42,6 +50,7 @@ export interface BookingFormValues {
   phone: string;
   email: string;
   flightNumber: string;
+  paymentMethod: PaymentMethod;
 }
 
 interface BookingFormProps {
@@ -84,6 +93,7 @@ function createDefaultValues(
     phone: "",
     email: "",
     flightNumber: "",
+    paymentMethod: DEFAULT_PAYMENT_METHOD,
   };
 }
 
@@ -106,6 +116,7 @@ export default function BookingForm({
   });
 
   const { submit, isSubmitting, error } = useNotificationSubmit();
+  const queryClient = useQueryClient();
   const values = watch();
   const passengers = watch("passengers");
 
@@ -113,7 +124,6 @@ export default function BookingForm({
     "idle" | "loading" | "auto" | "error"
   >("idle");
   const [distanceNote, setDistanceNote] = useState("");
-  const lastLookupRef = useRef("");
   const pickupPlaceIdRef = useRef<string | undefined>(undefined);
   const dropoffPlaceIdRef = useRef<string | undefined>(undefined);
 
@@ -123,63 +133,50 @@ export default function BookingForm({
       const to = destination.address.trim();
       if (!from || !to) return;
 
-      const key = `${origin.placeId ?? from}||${destination.placeId ?? to}`;
-      if (key === lastLookupRef.current) return;
-      lastLookupRef.current = key;
-
       setDistanceStatus("loading");
       setDistanceNote("");
 
       try {
-        const response = await fetch("/api/distance", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            origin: from,
-            destination: to,
-            originPlaceId: origin.placeId,
-            destinationPlaceId: destination.placeId,
-          }),
+        const distanceKm = await queryClient.fetchQuery({
+          queryKey: ["distance", origin.placeId ?? from, destination.placeId ?? to],
+          queryFn: ({ signal }) =>
+            fetchDrivingDistance(
+              {
+                origin: from,
+                destination: to,
+                originPlaceId: origin.placeId,
+                destinationPlaceId: destination.placeId,
+              },
+              signal
+            ),
+          staleTime: 5 * 60_000,
+          retry: false,
         });
 
-        if (response.status === 503) {
+        if (distanceKm === null) {
           // Distance service not configured - keep manual entry, no error.
-          lastLookupRef.current = "";
           setDistanceStatus("idle");
           return;
         }
 
-        const data = (await response.json().catch(() => ({}))) as {
-          distanceKm?: number;
-          error?: string;
-        };
-
-        if (!response.ok || typeof data.distanceKm !== "number") {
-          lastLookupRef.current = "";
-          setDistanceStatus("error");
-          setDistanceNote(
-            data.error || "Couldn't calculate the distance automatically."
-          );
-          return;
-        }
-
-        setValue("distanceKm", String(data.distanceKm), {
+        setValue("distanceKm", String(distanceKm), {
           shouldValidate: true,
           shouldDirty: true,
         });
         setDistanceStatus("auto");
         setDistanceNote(
-          `Auto-calculated ${data.distanceKm} km - adjust if needed.`
+          `Auto-calculated ${distanceKm} km - adjust if needed.`
         );
-      } catch {
-        lastLookupRef.current = "";
+      } catch (err) {
         setDistanceStatus("error");
         setDistanceNote(
-          "Couldn't reach the distance service. Enter the distance manually."
+          err instanceof ApiError
+            ? err.message
+            : "Couldn't reach the distance service. Enter the distance manually."
         );
       }
     },
-    [setValue]
+    [queryClient, setValue]
   );
 
   const distanceField = register("distanceKm", {
@@ -231,6 +228,7 @@ export default function BookingForm({
       distanceKm,
       hours,
       fare: fare.display,
+      paymentMethod: data.paymentMethod,
       flightNumber,
       name: data.name,
       phone: data.phone,
@@ -248,6 +246,7 @@ export default function BookingForm({
       time: data.pickupTime,
       vehicleLabel: fare.vehicleRate.label,
       fareDisplay: fare.display,
+      paymentMethod: data.paymentMethod,
       warning: result.ok ? undefined : result.error,
       whatsAppLink: bookingWhatsAppLink({
         reference,
@@ -266,6 +265,7 @@ export default function BookingForm({
         luggage: data.luggage,
         flightNumber,
         fare: fare.display,
+        paymentMethod: data.paymentMethod,
       }),
     });
   };
@@ -495,6 +495,30 @@ export default function BookingForm({
             </Field>
           )}
         </div>
+
+        <Field label="Payment Method">
+          <div className="grid grid-cols-2 gap-2.5">
+            {(["eft", "cash"] as const).map((method) => {
+              const selected = values.paymentMethod === method;
+              const Icon = method === "eft" ? Building2 : Banknote;
+              return (
+                <button
+                  key={method}
+                  type="button"
+                  onClick={() => setValue("paymentMethod", method)}
+                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    selected
+                      ? "border-[#146C36] bg-[#EAF7EE] text-[#0E4D25]"
+                      : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{PAYMENT_LABELS[method]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
       </div>
 
       <FareSummary display={fare.display} explanation={fare.explanation} />

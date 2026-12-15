@@ -1,5 +1,6 @@
 import { CheckCircle2, MessageSquare } from "lucide-react";
 import { BookingSummary } from "@/lib/booking";
+import { formatPaymentMethod } from "@/lib/payment";
 import Alert from "@/components/ui/Alert";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
@@ -60,11 +61,26 @@ export default function BookingConfirmation({
           <span className="text-gray-500">Vehicle Assigned:</span>
           <span className="font-semibold text-gray-900">{summary.vehicleLabel}</span>
         </div>
+        <div className="flex justify-between text-xs">
+          <span className="text-gray-500">Payment Method:</span>
+          <span className="font-semibold text-gray-900">
+            {formatPaymentMethod(summary.paymentMethod)}
+          </span>
+        </div>
         <div className="flex justify-between text-xs pt-2 border-t border-gray-100">
           <span className="text-gray-500 font-bold">Estimated Total:</span>
           <span className="font-black text-emerald-800 text-sm">{summary.fareDisplay}</span>
         </div>
       </div>
+
+      {summary.paymentMethod === "eft" && (
+        <p className="text-xs text-gray-600 mt-3 max-w-md mx-auto">
+          We&apos;ve emailed EFT payment instructions with reference{" "}
+          <span className="font-semibold text-gray-900">{summary.reference}</span>.
+          Tap below to send your Proof of Payment on WhatsApp for instant
+          confirmation.
+        </p>
+      )}
 
       <div className="mt-6 space-y-2.5">
         <ButtonLink
