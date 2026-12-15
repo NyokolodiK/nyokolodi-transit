@@ -1,5 +1,6 @@
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
+import { formatPaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
 import { DetailsCard } from "./components/DetailsCard";
@@ -44,6 +45,7 @@ export default function BookingNotificationEmail(data: BookingNotification) {
           { label: "Luggage", value: pluralise(Number(data.luggage) || 0, "item") },
           { label: "Distance", value: distanceLabel },
           { label: "Flight Number", value: data.flightNumber },
+          { label: "Payment Method", value: formatPaymentMethod(data.paymentMethod) },
         ]}
         footer={{ label: "Estimated Fare", value: data.fare }}
       />

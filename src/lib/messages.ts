@@ -1,4 +1,5 @@
 import { SITE, buildWhatsAppLink } from "./site";
+import { PaymentMethod, formatPaymentMethod } from "./payment";
 
 export interface BookingMessageInput {
   reference: string;
@@ -17,6 +18,7 @@ export interface BookingMessageInput {
   luggage: number | string;
   flightNumber?: string;
   fare: string;
+  paymentMethod?: PaymentMethod;
 }
 
 export function bookingWhatsAppLink(input: BookingMessageInput): string {
@@ -35,6 +37,7 @@ export function bookingWhatsAppLink(input: BookingMessageInput): string {
     `- Passengers: ${input.passengers} | Luggage: ${input.luggage}`,
     input.flightNumber ? `- Flight: ${input.flightNumber}` : "",
     `- Estimated Fare: ${input.fare}`,
+    input.paymentMethod ? `- Payment: ${formatPaymentMethod(input.paymentMethod)}` : "",
   ].filter(Boolean);
 
   return buildWhatsAppLink(lines.join("\n"));

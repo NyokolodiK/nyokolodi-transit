@@ -1,3 +1,6 @@
+import { ApiError } from "@/lib/api/http";
+import type { PaymentMethod } from "@/lib/payment";
+
 export const NOTIFICATION_ENDPOINT = "/api/booking";
 
 export interface BookingNotification {
@@ -14,6 +17,7 @@ export interface BookingNotification {
   distanceKm?: number;
   hours?: number;
   fare: string;
+  paymentMethod?: PaymentMethod;
   flightNumber?: string;
   name: string;
   phone: string;
@@ -51,25 +55,26 @@ const FALLBACK_ERROR =
 
 /**
  * Client-side helper that posts a notification to the API route.
- * Returns an error message string on failure, or null on success.
+ * Throws an ApiError carrying a user-facing message on failure.
  */
 export async function submitNotification(
   payload: NotificationPayload
-): Promise<string | null> {
+): Promise<void> {
+  let response: Response;
   try {
-    const response = await fetch(NOTIFICATION_ENDPOINT, {
+    response = await fetch(NOTIFICATION_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-
-    if (!response.ok) {
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      return data.error || FALLBACK_ERROR;
-    }
-
-    return null;
   } catch {
-    return "We couldn't reach the server. Please try again or use WhatsApp.";
+    throw new ApiError(
+      "We couldn't reach the server. Please try again or use WhatsApp."
+    );
+  }
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(data.error || FALLBACK_ERROR, response.status);
   }
 }

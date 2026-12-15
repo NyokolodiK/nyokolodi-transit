@@ -1,3 +1,4 @@
+import { PaymentMethod } from "./payment";
 import {
   VEHICLES,
   VehicleId,
@@ -104,6 +105,7 @@ export interface BookingSummary {
   time: string;
   vehicleLabel: string;
   fareDisplay: string;
+  paymentMethod: PaymentMethod;
   whatsAppLink: string;
   warning?: string;
 }

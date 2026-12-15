@@ -1,6 +1,11 @@
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
 import { bookingWhatsAppLink } from "@/lib/messages";
+import {
+  formatPaymentMethod,
+  getEftBankDetails,
+  normalizePaymentMethod,
+} from "@/lib/payment";
 import { SITE } from "@/lib/site";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
@@ -24,6 +29,9 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
         : undefined;
 
   const firstName = data.name.split(" ")[0] || data.name;
+  const paymentMethod = normalizePaymentMethod(data.paymentMethod);
+  const paymentLabel = formatPaymentMethod(paymentMethod);
+  const eftDetails = paymentMethod === "eft" ? getEftBankDetails() : null;
 
   return (
     <EmailLayout
@@ -46,17 +54,50 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
           { label: "Luggage", value: pluralise(Number(data.luggage) || 0, "item") },
           { label: "Distance", value: distanceLabel },
           { label: "Flight Number", value: data.flightNumber },
+          { label: "Payment Method", value: paymentLabel },
         ]}
         footer={{ label: "Estimated Fare", value: data.fare }}
       />
 
+      {paymentMethod === "eft" && (
+        <>
+          <Text style={sectionLabel}>Bank EFT payment details</Text>
+          {eftDetails ? (
+            <DetailsCard
+              items={[
+                { label: "Bank", value: eftDetails.bankName },
+                { label: "Account Name", value: eftDetails.accountName },
+                { label: "Account Number", value: eftDetails.accountNumber },
+                { label: "Branch Code", value: eftDetails.branchCode || undefined },
+                { label: "Account Type", value: eftDetails.accountType },
+                { label: "Payment Reference", value: data.reference },
+              ]}
+            />
+          ) : (
+            <Text style={note}>
+              Our team will share our Bank EFT details on WhatsApp shortly. Please
+              use <strong>{data.reference}</strong> as your payment reference and
+              send your Proof of Payment on WhatsApp.
+            </Text>
+          )}
+        </>
+      )}
+
       <Text style={sectionLabel}>What happens next</Text>
       <Steps
-        items={[
-          "We review your route and confirm vehicle availability.",
-          "You receive a confirmation with your final fare.",
-          "Your driver's details are shared before pickup.",
-        ]}
+        items={
+          paymentMethod === "eft"
+            ? [
+                "We review your route and confirm vehicle availability.",
+                `Pay via Bank EFT using reference ${data.reference} and send your Proof of Payment on WhatsApp.`,
+                "Once payment reflects, your trip is confirmed and driver details are shared before pickup.",
+              ]
+            : [
+                "We review your route and confirm vehicle availability.",
+                "You receive a confirmation with your final fare.",
+                "Pay cash directly to your driver on pickup.",
+              ]
+        }
       />
 
       <Text style={note}>
@@ -84,6 +125,7 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
             luggage: data.luggage,
             flightNumber: data.flightNumber,
             fare: data.fare,
+            paymentMethod,
           })}
           label="Confirm on WhatsApp"
           background={COLORS.whatsapp}

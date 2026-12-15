@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sendCustomerConfirmation, sendNotification } from "@/lib/email";
 import type { NotificationPayload } from "@/lib/notification";
+import { normalizePaymentMethod } from "@/lib/payment";
 
 type RawPayload = Record<string, unknown>;
 
@@ -36,6 +37,7 @@ function buildPayload(type: string, raw: RawPayload): NotificationPayload {
       distanceKm: asOptionalNumber(raw.distanceKm),
       hours: asOptionalNumber(raw.hours),
       fare: asString(raw.fare),
+      paymentMethod: normalizePaymentMethod(asString(raw.paymentMethod)),
       flightNumber: asString(raw.flightNumber) || undefined,
       name: asString(raw.name),
       phone: asString(raw.phone),
