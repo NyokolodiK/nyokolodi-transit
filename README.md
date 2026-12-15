@@ -96,6 +96,27 @@ Phone, WhatsApp, email and addresses are centralised in `src/lib/site.ts`.
 4. Restart the dev server. Until the key is set, the API returns
    `503` and the forms fall back to the WhatsApp option.
 
+### AI Assistant (Gemini)
+The site includes a floating chat assistant ("Sibo") that answers questions
+about services, routes and pricing, and helps visitors request a booking.
+
+- **Provider:** Google Gemini free tier via the REST API (no extra SDK).
+- **Key:** set `GEMINI_API_KEY` (alias `GOOGLE_API_KEY`) in `.env.local`. The
+  model is a comma-separated fallback list in `GEMINI_MODEL`, default
+  `gemini-flash-latest,gemini-3.8-flash`; the first that responds is used, so a
+  single overloaded model won't take the assistant down. `gemini-2.5-flash` is
+  retired for new keys. When no key is set, the widget shows a WhatsApp
+  fallback instead of failing.
+- **Grounded:** the system prompt in `src/lib/ai/knowledge.ts` is generated at
+  runtime from the real repo data (`rates.ts`, `routes.ts`, `booking.ts`,
+  `site.ts`), so prices, routes and policies stay in sync automatically.
+- **Endpoint:** `POST /api/chat` streams Gemini responses as plain text with a
+  small in-memory per-IP rate limit.
+- **Lead capture:** when the assistant has enough details it emits a hidden
+  `APPLY:` directive; the widget shows a confirmation card and, on confirm,
+  submits through the existing `/api/booking` pipeline (same emails as the
+  forms). Nothing is sent without the visitor pressing **Confirm**.
+
 ---
 
 ## Getting Started
@@ -134,26 +155,24 @@ nyokolodi-transit/
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   └── booking/route.ts   # Resend email handler for all forms
-│   │   ├── layout.tsx    # Root layout & SEO metadata
+│   │   │   ├── booking/route.ts   # Resend email handler for all forms
+│   │   │   ├── chat/route.ts      # Gemini streaming chat endpoint
+│   │   │   ├── distance/route.ts  # Google Routes API distance
+│   │   │   └── places/            # Google Places address autocomplete
+│   │   ├── layout.tsx    # Root layout, SEO metadata & chat widget
 │   │   ├── page.tsx      # Home page
 │   │   └── globals.css   # Global styles
 │   ├── components/
-│   │   ├── Navbar.tsx
-│   │   ├── HeroSection.tsx
-│   │   ├── QuickServicesBar.tsx
-│   │   ├── WhyChooseUsSection.tsx
-│   │   ├── FleetSection.tsx
-│   │   ├── BrandExcellenceSection.tsx
-│   │   ├── TestimonialsSection.tsx
-│   │   ├── ContactSection.tsx
-│   │   ├── BookingModal.tsx
-│   │   ├── QuoteModal.tsx
-│   │   └── Footer.tsx
+│   │   ├── chat/ChatWidget.tsx    # Floating AI assistant
+│   │   ├── booking/, quote/, contact/, ui/  # Feature components
+│   │   └── ...           # Section components (Hero, Footer, etc.)
+│   ├── emails/           # React Email notification + confirmation templates
 │   └── lib/
+│       ├── ai/           # Chat protocol, knowledge prompt & Gemini helpers
 │       ├── rates.ts      # Fare config + calculation helpers
+│       ├── routes.ts     # Service locations & programmatic routes
 │       ├── site.ts       # Business contact details
-│       └── email.ts      # Resend helpers + email templates
+│       └── email.tsx     # Resend helpers + send business/customer emails
 ├── .env.example          # Required environment variables
 ├── .gitignore
 ├── next.config.mjs

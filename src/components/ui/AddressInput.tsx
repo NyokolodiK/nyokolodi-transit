@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, MapPin } from "lucide-react";
 import Input from "@/components/ui/Input";
+import {
+  fetchPlaceSuggestions,
+  type PlaceSuggestion,
+} from "@/lib/api/places";
 import { cn } from "@/lib/utils";
 
 export interface PlaceSelection {
@@ -18,13 +23,6 @@ interface AddressInputProps {
   name?: string;
   placeholder?: string;
   invalid?: boolean;
-}
-
-interface Suggestion {
-  placeId: string;
-  primary: string;
-  secondary: string;
-  description: string;
 }
 
 const DEBOUNCE_MS = 300;
@@ -46,84 +44,55 @@ export default function AddressInput({
   placeholder,
   invalid,
 }: AddressInputProps) {
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [term, setTerm] = useState("");
+  const [debouncedTerm, setDebouncedTerm] = useState("");
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-
-  const abortRef = useRef<AbortController | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [dismissedTerm, setDismissedTerm] = useState("");
   const [sessionToken] = useState(newSessionToken);
   const listboxId = useId();
 
   useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      abortRef.current?.abort();
-    };
-  }, []);
+    const query = term.trim();
+    if (query.length < MIN_CHARS) {
+      setDebouncedTerm("");
+      return;
+    }
+    const timer = setTimeout(() => setDebouncedTerm(query), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [term]);
 
-  const fetchSuggestions = useCallback(
-    async (query: string) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setLoading(true);
+  const suggestionsQuery = useQuery({
+    queryKey: ["places", "autocomplete", sessionToken, debouncedTerm],
+    queryFn: ({ signal }) =>
+      fetchPlaceSuggestions(debouncedTerm, sessionToken, signal),
+    enabled: debouncedTerm.length >= MIN_CHARS,
+  });
 
-      try {
-        const response = await fetch("/api/places/autocomplete", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ input: query, sessionToken }),
-          signal: controller.signal,
-        });
-
-        if (response.status === 503) {
-          // Autocomplete not configured - behave like a plain text input.
-          setSuggestions([]);
-          setOpen(false);
-          return;
-        }
-
-        const data = (await response.json().catch(() => ({}))) as {
-          suggestions?: Suggestion[];
-        };
-        const list = Array.isArray(data.suggestions) ? data.suggestions : [];
-        setSuggestions(list);
-        setOpen(list.length > 0);
-        setActiveIndex(-1);
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setSuggestions([]);
-          setOpen(false);
-        }
-      } finally {
-        setLoading(false);
-      }
-    },
-    [sessionToken]
-  );
+  const suggestions: PlaceSuggestion[] =
+    debouncedTerm && debouncedTerm !== dismissedTerm
+      ? suggestionsQuery.data ?? []
+      : [];
+  const loading = suggestionsQuery.isFetching && debouncedTerm.length > 0;
 
   const handleInputChange = (next: string) => {
     onChange(next);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    const query = next.trim();
-    if (query.length < MIN_CHARS) {
-      setSuggestions([]);
+    setTerm(next);
+    setDismissedTerm("");
+    setActiveIndex(-1);
+    if (next.trim().length < MIN_CHARS) {
       setOpen(false);
-      setLoading(false);
       return;
     }
-    debounceRef.current = setTimeout(() => void fetchSuggestions(query), DEBOUNCE_MS);
+    setOpen(true);
   };
 
-  const selectSuggestion = (suggestion: Suggestion) => {
+  const selectSuggestion = (suggestion: PlaceSuggestion) => {
     const description = suggestion.description || suggestion.primary;
     onChange(description);
     onPlaceSelect?.({ placeId: suggestion.placeId, description });
+    setDismissedTerm(debouncedTerm);
     setOpen(false);
-    setSuggestions([]);
     setActiveIndex(-1);
   };
 
@@ -161,7 +130,7 @@ export default function AddressInput({
         spellCheck={false}
         className={invalid ? "border-red-300" : undefined}
         role="combobox"
-        aria-expanded={open}
+        aria-expanded={open && suggestions.length > 0}
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-activedescendant={

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { NotificationPayload, submitNotification } from "@/lib/notification";
 
 interface SubmitResult {
@@ -8,29 +9,36 @@ interface SubmitResult {
   error?: string;
 }
 
+const UNKNOWN_ERROR = "We couldn't send that right now. Please try again.";
+
 /**
  * Encapsulates the "post a notification" concern so forms stay focused on
- * rendering and validation. Surfaces an inline error and a loading flag.
+ * rendering and validation. React Query owns the pending/error state and the
+ * hook maps failures into a result object forms can act on.
  */
 export function useNotificationSubmit() {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const { mutateAsync, isPending, error: mutationError } = useMutation({
+    mutationFn: submitNotification,
+  });
 
   const submit = useCallback(
     async (payload: NotificationPayload): Promise<SubmitResult> => {
-      setIsSubmitting(true);
-      setError("");
-      const message = await submitNotification(payload);
-      setIsSubmitting(false);
-
-      if (message) {
-        setError(message);
+      try {
+        await mutateAsync(payload);
+        return { ok: true };
+      } catch (error) {
+        const message =
+          error instanceof Error && error.message ? error.message : UNKNOWN_ERROR;
         return { ok: false, error: message };
       }
-      return { ok: true };
     },
-    []
+    [mutateAsync]
   );
 
-  return { submit, isSubmitting, error };
+  const error =
+    mutationError instanceof Error && mutationError.message
+      ? mutationError.message
+      : "";
+
+  return { submit, isSubmitting: isPending, error };
 }

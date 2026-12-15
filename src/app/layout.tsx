@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import ChatWidget from "@/components/chat/ChatWidget";
+import Providers from "./providers";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://nyokolodi-transit.co.za"),
@@ -33,7 +35,10 @@ export default function RootLayout({
         <link rel="icon" href="/logo-transparent.png" />
       </head>
       <body className="font-sans antialiased bg-[#FAFDFB] text-gray-900 selection:bg-nyokolodi-green selection:text-white">
-        {children}
+        <Providers>
+          {children}
+          <ChatWidget />
+        </Providers>
       </body>
     </html>
   );

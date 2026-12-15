@@ -153,7 +153,8 @@ async function requestGemini(
     generationConfig: {
       temperature: 0.7,
       responseMimeType: "application/json",
-      maxOutputTokens: 1200,
+      maxOutputTokens: 2048,
+      thinkingConfig: { thinkingBudget: 0 },
     },
   };
 
@@ -257,8 +258,8 @@ async function main() {
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   const delayMs = Number(process.env.GEMINI_DELAY_MS || 4500);
 
   if (!apiKey) {
