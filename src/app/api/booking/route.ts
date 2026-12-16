@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { saveBooking } from "@/lib/bookings-store";
-import { sendCustomerConfirmation, sendNotification } from "@/lib/email";
+import { processNotification } from "@/lib/booking-intake";
 import type { NotificationPayload } from "@/lib/notification";
 import { normalizePaymentMethod } from "@/lib/payment";
+import { notifyCustomerOnWhatsApp } from "@/lib/whatsapp-notify";
 
 type RawPayload = Record<string, unknown>;
 
@@ -85,26 +85,23 @@ export async function POST(request: Request) {
   }
 
   const payload = buildPayload(type, raw);
-
-  if (payload.type === "booking") {
-    const dbResult = await saveBooking(payload);
-    if (!dbResult.ok) {
-      console.error("[booking] Supabase save failed:", dbResult.error);
-    }
-  }
-
-  const result = await sendNotification(payload);
+  const result = await processNotification(payload);
 
   if (!result.ok) {
     const status = result.error?.includes("not configured") ? 503 : 502;
     return NextResponse.json({ error: result.error }, { status });
   }
 
-  const confirmation = await sendCustomerConfirmation(payload);
+  // Business-initiated WhatsApp confirmation needs an approved template;
+  // it is silently skipped when WhatsApp is not configured.
+  const whatsapp = await notifyCustomerOnWhatsApp(payload, { mode: "template" });
 
   return NextResponse.json({
     ok: true,
-    confirmationSent: confirmation.ok,
-    ...(confirmation.ok ? {} : { confirmationError: confirmation.error }),
+    confirmationSent: result.confirmationSent,
+    ...(result.confirmationSent
+      ? {}
+      : { confirmationError: result.confirmationError }),
+    ...(whatsapp ? { whatsappSent: whatsapp.ok } : {}),
   });
 }
