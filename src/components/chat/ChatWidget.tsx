@@ -5,10 +5,11 @@ import { useMutation } from "@tanstack/react-query";
 import { Bot, Loader2, MessageCircle, Phone, Send, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SITE, buildWhatsAppLink } from "@/lib/site";
-import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
+import { formatPaymentMethod } from "@/lib/payment";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 import { streamChatResponse, type ChatMessage } from "@/lib/api/chat";
-import type { NotificationPayload } from "@/lib/notification";
+import { estimateDirectiveFare, type FareEstimate } from "@/lib/ai/fare";
+import { directiveToPayload, makeReference } from "@/lib/ai/payload";
 import type { ChatDirective } from "@/lib/ai/protocol";
 
 const ASSISTANT_NAME = "Sibo";
@@ -26,46 +27,10 @@ const WHATSAPP_URL = buildWhatsAppLink(
   `Hello ${SITE.name}, I'd like some help with a booking.`
 );
 
-function makeReference(): string {
-  return `NYT-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-}
-
-function toPayload(directive: ChatDirective, reference: string): NotificationPayload {
-  if (directive.kind === "quote") {
-    return {
-      type: "quote",
-      quoteId: reference,
-      companyName: directive.companyName ?? "",
-      contactName: directive.contactName ?? "",
-      phone: directive.phone ?? "",
-      email: directive.email ?? "",
-      serviceType: directive.serviceType ?? "",
-      estimatedVehicles: directive.estimatedVehicles ?? "",
-      notes: directive.notes ?? "",
-    };
-  }
-
-  return {
-    type: "booking",
-    reference,
-    service: directive.service ?? "Shuttle Transfer",
-    pickup: directive.pickup ?? "",
-    dropoff: directive.dropoff ?? "",
-    date: directive.date ?? "",
-    time: directive.time ?? "",
-    passengers: directive.passengers ?? 0,
-    luggage: directive.luggage ?? 0,
-    vehicle: directive.vehicle ?? "sedan",
-    fare: "To be confirmed",
-    paymentMethod: normalizePaymentMethod(directive.paymentMethod),
-    flightNumber: directive.flightNumber,
-    name: directive.name ?? "",
-    phone: directive.phone ?? "",
-    email: directive.email ?? "",
-  };
-}
-
-function summaryRows(directive: ChatDirective): Array<{ label: string; value: string }> {
+function summaryRows(
+  directive: ChatDirective,
+  estimate: FareEstimate | null
+): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
   const push = (label: string, value?: string | number) => {
     if (value === undefined || value === null || value === "") return;
@@ -88,6 +53,10 @@ function summaryRows(directive: ChatDirective): Array<{ label: string; value: st
   push("Drop-off", directive.dropoff);
   push("Date", directive.date);
   push("Time", directive.time);
+  if (estimate) {
+    push("Distance", estimate.distanceKm ? `${estimate.distanceKm} km` : undefined);
+    push("Est. fare", estimate.display);
+  }
   push("Passengers", directive.passengers);
   push("Luggage", directive.luggage);
   push("Payment", formatPaymentMethod(directive.paymentMethod));
@@ -207,7 +176,9 @@ export default function ChatWidget() {
   const confirmRequest = useCallback(async () => {
     if (!pending) return;
     const reference = makeReference();
-    const result = await submit(toPayload(pending, reference));
+    const result = await submit(
+      directiveToPayload(pending, reference, estimateDirectiveFare(pending))
+    );
 
     if (!result.ok) {
       setNotice({ ok: false, text: result.error ?? "" });
@@ -221,7 +192,8 @@ export default function ChatWidget() {
     setPending(null);
   }, [pending, submit]);
 
-  const rows = pending ? summaryRows(pending) : [];
+  const estimate = pending ? estimateDirectiveFare(pending) : null;
+  const rows = pending ? summaryRows(pending, estimate) : [];
   const showSuggestions = messages.length <= 1 && !isStreaming;
 
   return (
@@ -337,6 +309,11 @@ export default function ChatWidget() {
                     </div>
                   ))}
                 </dl>
+                {estimate && (
+                  <p className="mt-2 text-[11px] leading-snug text-gray-400">
+                    {estimate.explanation} · estimate only, the final fare is confirmed by our team.
+                  </p>
+                )}
                 <div className="mt-4 flex gap-2">
                   <Button
                     variant="success"
