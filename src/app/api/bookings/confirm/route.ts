@@ -3,7 +3,9 @@ import { sendCustomerConfirmation } from "@/lib/email";
 import {
   buildClientConfirmedWhatsAppUrl,
   processEftConfirmation,
+  recordToBookingNotification,
 } from "@/lib/confirm-booking";
+import { notifyCustomerOnWhatsApp } from "@/lib/whatsapp-notify";
 
 function renderHtml(title: string, body: string, actionUrl?: string) {
   return `<!doctype html>
@@ -51,11 +53,19 @@ export async function GET(request: Request) {
     );
   }
 
+  const whatsapp = await notifyCustomerOnWhatsApp(
+    recordToBookingNotification(result.record),
+    { mode: "template" }
+  );
+  const waNote = whatsapp?.ok
+    ? " A WhatsApp confirmation was also sent to the customer."
+    : "";
+
   const waUrl = buildClientConfirmedWhatsAppUrl(result.record);
   return new NextResponse(
     renderHtml(
       "Trip Confirmed",
-      `${result.message} Customer email confirmation has been triggered for ${result.record.customer_name}.`,
+      `${result.message} Customer email confirmation has been triggered for ${result.record.customer_name}.${waNote}`,
       waUrl
     ),
     {
