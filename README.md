@@ -46,6 +46,11 @@ single Next.js Route Handler at `src/app/api/booking/route.ts`, which emails the
 details via **Resend**. Bookings additionally offer a **WhatsApp** button so the
 customer can confirm instantly.
 
+The same intake pipeline (`src/lib/booking-intake.ts`) powers the AI assistant
+on the web and on WhatsApp. Bookings and quote requests are persisted in
+Supabase (see `supabase/migrations`) when it is configured; emails always go out
+through Resend.
+
 ### Pricing
 Distance-based pricing lives in **one file**: `src/lib/rates.ts`. The fare is:
 
@@ -116,6 +121,32 @@ about services, routes and pricing, and helps visitors request a booking.
   `APPLY:` directive; the widget shows a confirmation card and, on confirm,
   submits through the existing `/api/booking` pipeline (same emails as the
   forms). Nothing is sent without the visitor pressing **Confirm**.
+- **Live fare estimate:** when the pickup and drop-off match a served route,
+  the confirmation card shows the distance and fare from `rates.ts` - the
+  model never invents prices.
+
+### WhatsApp AI Assistant (optional)
+The same assistant ("Sibo") can answer on WhatsApp through the Meta
+**WhatsApp Business Cloud API**. Inbound messages hit `/api/whatsapp`, which
+verifies Meta's signature, dedupes retries and runs the conversation.
+
+1. Create a Meta app with the WhatsApp product and note the phone number ID
+   and a permanent access token.
+2. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`
+   and `WHATSAPP_APP_SECRET` in `.env.local` (see `.env.example`).
+3. In the Meta app dashboard, point the WhatsApp webhook at
+   `https://<your-domain>/api/whatsapp` and subscribe to the `messages` field.
+
+- **Conversation state** is stored per number in Supabase
+  (`whatsapp_conversations`, `whatsapp_messages`); without Supabase it falls
+  back to in-memory state for local development.
+- **Booking & quote:** the assistant replies with a summary, an estimated fare
+  and **Confirm / Not yet** buttons. Confirming runs the same intake as the
+  website forms (Supabase + emails).
+- **Pricing:** replies inside the 24-hour customer service window are free.
+  Business-initiated template messages (e.g. after a web booking or an EFT
+  confirmation) are billed per message by Meta - enable them by setting
+  `WHATSAPP_BOOKING_TEMPLATE` to an approved utility template.
 
 ---
 
@@ -145,6 +176,14 @@ npm run build
 npm start
 ```
 
+### Tests
+
+Unit tests run on Node's built-in test runner through `tsx`:
+
+```bash
+npm test
+```
+
 ---
 
 ## Project Structure
@@ -157,6 +196,7 @@ nyokolodi-transit/
 │   │   ├── api/
 │   │   │   ├── booking/route.ts   # Resend email handler for all forms
 │   │   │   ├── chat/route.ts      # Gemini streaming chat endpoint
+│   │   │   ├── whatsapp/route.ts  # WhatsApp Cloud API webhook (AI assistant)
 │   │   │   ├── distance/route.ts  # Google Routes API distance
 │   │   │   └── places/            # Google Places address autocomplete
 │   │   ├── layout.tsx    # Root layout, SEO metadata & chat widget
@@ -168,10 +208,11 @@ nyokolodi-transit/
 │   │   └── ...           # Section components (Hero, Footer, etc.)
 │   ├── emails/           # React Email notification + confirmation templates
 │   └── lib/
-│       ├── ai/           # Chat protocol, knowledge prompt & Gemini helpers
+│       ├── ai/           # Chat protocol, knowledge prompt, Gemini & fare helpers
 │       ├── rates.ts      # Fare config + calculation helpers
 │       ├── routes.ts     # Service locations & programmatic routes
 │       ├── site.ts       # Business contact details
+│       ├── whatsapp.ts   # WhatsApp Cloud API client & webhook parsing
 │       └── email.tsx     # Resend helpers + send business/customer emails
 ├── .env.example          # Required environment variables
 ├── .gitignore
