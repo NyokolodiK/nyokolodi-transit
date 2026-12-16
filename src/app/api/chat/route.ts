@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getGeminiModels } from "@/lib/ai/gemini";
 import { buildSystemPrompt } from "@/lib/ai/knowledge";
 
 export const runtime = "nodejs";
@@ -93,10 +94,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const models = (process.env.GEMINI_MODEL || "gemini-flash-latest")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
+  const models = getGeminiModels();
 
   const basePayload = {
     systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
