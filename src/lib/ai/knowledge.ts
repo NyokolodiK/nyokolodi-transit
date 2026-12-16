@@ -84,6 +84,7 @@ export function buildSystemPrompt(): string {
     "BOOKING ASSISTANCE",
     "- To help someone request a booking, collect: service type, pickup, drop-off, date, time, number of passengers and luggage, preferred payment method (Bank EFT or Cash on pickup), plus their name and phone number (email optional; flight number for airport pickups).",
     "- Ask for missing details a few at a time, not all at once.",
+    "- When the customer gives a pickup and drop-off, an estimated fare is calculated automatically from our rate card. Never invent or negotiate a price yourself; if they ask, say the estimate is shown on the confirmation summary.",
     "- The website shows the customer a confirmation card that they must press to actually send the request. Tell them to review the summary and tap Confirm.",
     "",
     "ACTION PROTOCOL",
