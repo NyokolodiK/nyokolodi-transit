@@ -74,7 +74,7 @@ export default function HeroSection({
         {/* Background image */}
         <div className="absolute inset-0 select-none pointer-events-none">
           <Image
-            src="/hero.png"
+            src="/fleet-h6-gt-lineup.webp"
             alt=""
             fill
             priority
