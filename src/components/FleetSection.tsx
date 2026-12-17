@@ -11,17 +11,28 @@ import {
   Sparkles,
   Zap,
   Gauge,
+  Route as RouteIcon,
   Wifi,
   Wind,
   Check,
 } from "lucide-react";
+import { VEHICLES, formatZAR } from "@/lib/rates";
+import type { VehicleId } from "@/lib/rates";
 
 interface FleetSectionProps {
-  onBookRideClick: () => void;
+  onBookRideClick: (vehicle: VehicleId) => void;
 }
 
 export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
   const angles = [
+    {
+      id: "h6gt",
+      title: "Haval H6 GT Luxury Shuttle",
+      subtitle: "Premium comfort for executive journeys",
+      image: "/fleet-h6-gt-lineup.webp",
+      alt: "Nyokolodi Transit Haval H6 GT luxury SUV with two Suzuki Dzire sedans",
+      tag: "Luxury Fleet",
+    },
     {
       id: "front",
       title: "Front 3/4 Exterior",
@@ -82,6 +93,15 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
     { label: "Efficiency", value: "Fuel Efficient & Eco-friendly", icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
   ];
 
+  const isH6Gt = currentAngle.id === "h6gt";
+  const activeSpecs = isH6Gt
+    ? [
+        { label: "Passengers", value: "Up to 4 Passengers", icon: <Users className="w-4 h-4 text-[#146C36]" /> },
+        { label: "Comfort", value: "Premium SUV Cabin", icon: <Wind className="w-4 h-4 text-[#146C36]" /> },
+        { label: "Best For", value: "Executive & Intercity", icon: <RouteIcon className="w-4 h-4 text-[#146C36]" /> },
+        { label: "Rate", value: `${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`, icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
+      ]
+    : specs;
   const features = [
     "Climate Controlled Dual-Zone Air Conditioning",
     "Onboard USB Smartphone Fast Charging",
@@ -90,6 +110,14 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
     "Complimentary Bottled Water for Airport Trips",
     "Luggage Assistance by Courteous Chauffeur",
   ];
+  const activeFeatures = isH6Gt
+    ? [
+        "Premium Haval H6 GT SUV for a more refined ride",
+        "Comfortable cabin for executive and intercity travel",
+        "Professional chauffeur and door-to-door service",
+        "Daily vehicle checks and a clean, welcoming interior",
+      ]
+    : features;
 
   return (
     <section id="fleet" className="py-20 md:py-24 bg-[#F7FBF8] relative">
@@ -107,9 +135,9 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
           </h2>
 
           <p className="mt-4 text-sm sm:text-base text-gray-600 leading-relaxed">
-            Our modern fleet of Suzuki Dzire vehicles offers a clean, comfortable
-            and reliable travel experience &mdash; perfect for daily corporate
-            commutes, airport transfers to OR Tambo and Lanseria, and executive travel across Gauteng.
+            Choose the efficient Suzuki Dzire or the premium Haval H6 GT for
+            clean, comfortable and reliable airport, corporate and intercity
+            travel.
           </p>
         </div>
 
@@ -188,24 +216,26 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
             <div className="lg:col-span-5 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
               <div>
                 <span className="text-xs font-bold text-[#199A3F] tracking-wide uppercase">
-                  Featured Model
+                  {isH6Gt ? "Luxury Model" : "Featured Model"}
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-black text-gray-900 mt-1">
-                  Suzuki Dzire
+                  {isH6Gt ? "Haval H6 GT" : "Suzuki Dzire"}
                 </h3>
                 <p className="text-xs sm:text-sm font-semibold text-emerald-800 mt-1">
-                  Comfortable &bull; Fuel Efficient &bull; Reliable
+                  {isH6Gt
+                    ? `Luxury comfort · ${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`
+                    : `Comfortable · Fuel Efficient · ${formatZAR(VEHICLES.sedan.ratePerKm)}/km`}
                 </p>
 
                 <p className="text-xs sm:text-sm text-gray-600 mt-4 leading-relaxed">
-                  Our flagship Suzuki Dzire sedans deliver high-efficiency comfort with
-                  ergonomic seating, generous legroom, and modern safety features.
-                  Perfect for executive airport runs, city business, and cross-district journeys.
+                  {isH6Gt
+                    ? "Choose our Haval H6 GT for a more spacious, premium-feeling ride on executive trips and longer intercity journeys."
+                    : "Our flagship Suzuki Dzire sedans deliver high-efficiency comfort with ergonomic seating, generous legroom, and modern safety features. Perfect for executive airport runs, city business, and cross-district journeys."}
                 </p>
 
                 {/* Key Specs Pills */}
                 <div className="mt-6 grid grid-cols-2 gap-2.5">
-                  {specs.map((s, i) => (
+                  {activeSpecs.map((s, i) => (
                     <div
                       key={i}
                       className="bg-[#EAF7EE]/70 rounded-xl p-2.5 flex items-center gap-2 text-xs font-semibold text-gray-800"
@@ -227,7 +257,7 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
                     Included Amenities:
                   </h4>
                   <div className="grid grid-cols-1 gap-2">
-                    {features.map((feature, i) => (
+                    {activeFeatures.map((feature, i) => (
                       <div
                         key={i}
                         className="flex items-center gap-2 text-xs text-gray-700"
@@ -245,11 +275,15 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
               {/* Book CTA */}
               <div className="mt-8 pt-6 border-t border-gray-100">
                 <button
-                  onClick={onBookRideClick}
+                  onClick={() => onBookRideClick(isH6Gt ? "h6-gt" : "sedan")}
                   className="w-full bg-[#0E4D25] hover:bg-[#083E1A] text-white py-3.5 rounded-full font-semibold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 group active:scale-95"
                 >
                   <Zap className="w-4 h-4 text-emerald-300" />
-                  <span>Book This Vehicle Now</span>
+                  <span>
+                    {isH6Gt
+                      ? `Book Haval H6 GT · ${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`
+                      : "Book Suzuki Dzire"}
+                  </span>
                 </button>
               </div>
             </div>

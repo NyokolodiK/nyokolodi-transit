@@ -5,6 +5,7 @@ import { Calendar } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import ModalHeader from "@/components/ui/ModalHeader";
 import { BookingSummary } from "@/lib/booking";
+import { DEFAULT_VEHICLE, VehicleId } from "@/lib/rates";
 import BookingForm from "./BookingForm";
 import BookingConfirmation from "./BookingConfirmation";
 
@@ -14,6 +15,7 @@ interface BookingModalProps {
   initialPickup?: string;
   initialDropoff?: string;
   initialService?: string;
+  initialVehicle?: VehicleId;
 }
 
 export default function BookingModal({ isOpen, onClose, ...initial }: BookingModalProps) {
@@ -29,6 +31,7 @@ function BookingModalContent({
   initialPickup = "",
   initialDropoff = "",
   initialService = "airport",
+  initialVehicle = DEFAULT_VEHICLE,
 }: Omit<BookingModalProps, "isOpen">) {
   const [summary, setSummary] = useState<BookingSummary | null>(null);
 
@@ -47,6 +50,7 @@ function BookingModalContent({
         initialService={initialService}
         initialPickup={initialPickup}
         initialDropoff={initialDropoff}
+        initialVehicle={initialVehicle}
         onSuccess={setSummary}
       />
     </>

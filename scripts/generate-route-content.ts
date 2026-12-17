@@ -65,6 +65,8 @@ function buildPrompt(route: RouteInfo): string {
     `- Typical journey time: about ${travelMinutes} minutes`,
     `- Service type: ${serviceType}`,
     `- Suzuki Dzire sedan (1-4 passengers): from ${route.sedan.display}`,
+    `- Haval H6 GT luxury SUV (1-4 passengers): from ${route.h6gt.display}`,
+    "- Intercity routes include a R50 fixed fee plus R0.50/km.",
   ];
   if (AVAILABLE_VEHICLES.some((vehicle) => vehicle.id === "minibus")) {
     facts.push(`- Group shuttle (5-14 passengers): from ${route.minibus.display}`);

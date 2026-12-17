@@ -1,6 +1,6 @@
 export const CURRENCY = "R";
 
-export type VehicleId = "sedan" | "minibus";
+export type VehicleId = "sedan" | "h6-gt" | "minibus";
 
 export interface VehicleRate {
   id: VehicleId;
@@ -21,7 +21,18 @@ export const VEHICLES: Record<VehicleId, VehicleRate> = {
     label: "Suzuki Dzire (Sedan)",
     shortLabel: "Suzuki Dzire (1-4 pass)",
     seats: "1-4",
-    ratePerKm: 11,
+    ratePerKm: 11.5,
+    minimumFare: 350,
+    charterPerHour: 400,
+    charterMinimumHours: 2,
+    available: true,
+  },
+  "h6-gt": {
+    id: "h6-gt",
+    label: "Haval H6 GT (Luxury SUV)",
+    shortLabel: "Haval H6 GT (Luxury)",
+    seats: "1-4",
+    ratePerKm: 14,
     minimumFare: 350,
     charterPerHour: 400,
     charterMinimumHours: 2,
@@ -57,12 +68,18 @@ export const SURCHARGES = {
   afterHoursEndHour: 6,
 };
 
+export const INTERCITY_SURCHARGE = {
+  fixedFee: 50,
+  perKm: 0.5,
+};
+
 export interface TransferFare {
   distanceKm: number;
   ratePerKm: number;
   distanceCharge: number;
   minimumApplied: boolean;
   baseFare: number;
+  intercityFee: number;
   afterHours: boolean;
   afterHoursCharge: number;
   total: number;
@@ -88,15 +105,19 @@ export function calculateTransferFare(params: {
   distanceKm: number;
   vehicle: VehicleId;
   pickupTime?: string;
+  intercity?: boolean;
 }): TransferFare {
   const vehicle = VEHICLES[params.vehicle] ?? VEHICLES[DEFAULT_VEHICLE];
   const distanceKm = Math.max(0, Number(params.distanceKm) || 0);
-  const distanceCharge = Math.round(distanceKm * vehicle.ratePerKm);
+  const distanceCharge = Math.round(distanceKm * vehicle.ratePerKm * 100) / 100;
   const minimumApplied = distanceCharge < vehicle.minimumFare;
-  const baseFare = Math.max(vehicle.minimumFare, distanceCharge);
+  const intercityFee = params.intercity
+    ? INTERCITY_SURCHARGE.fixedFee + distanceKm * INTERCITY_SURCHARGE.perKm
+    : 0;
+  const baseFare = Math.max(vehicle.minimumFare, distanceCharge) + intercityFee;
   const afterHours = isAfterHours(params.pickupTime ?? "");
   const afterHoursCharge = afterHours
-    ? Math.round(baseFare * (SURCHARGES.afterHoursPercent / 100))
+    ? Math.round(baseFare * (SURCHARGES.afterHoursPercent / 100) * 100) / 100
     : 0;
 
   return {
@@ -105,9 +126,10 @@ export function calculateTransferFare(params: {
     distanceCharge,
     minimumApplied,
     baseFare,
+    intercityFee,
     afterHours,
     afterHoursCharge,
-    total: baseFare + afterHoursCharge,
+    total: Math.round((baseFare + afterHoursCharge) * 100) / 100,
   };
 }
 
@@ -128,5 +150,9 @@ export function calculateCharterFare(params: {
 }
 
 export function formatZAR(amount: number): string {
-  return `${CURRENCY} ${Math.round(amount).toLocaleString("en-ZA")}`;
+  const formatted = amount.toLocaleString("en-ZA", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).replace(",", ".");
+  return `${CURRENCY} ${formatted}`;
 }

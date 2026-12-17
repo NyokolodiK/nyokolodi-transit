@@ -5,7 +5,9 @@ import {
   calculateCharterFare,
   calculateTransferFare,
   formatZAR,
+  INTERCITY_SURCHARGE,
 } from "./rates";
+import { findRouteForTrip } from "./routes";
 
 export const SERVICE_CATEGORIES = [
   { id: "airport", label: "Airport Transfer" },
@@ -34,6 +36,8 @@ export function normalizeService(service: string): ServiceId {
 export interface FareValues {
   service: string;
   vehicle: VehicleId;
+  pickup?: string;
+  dropoff?: string;
   distanceKm: string;
   charterHours: string;
   pickupTime: string;
@@ -60,11 +64,16 @@ export function resolveFare(values: FareValues): FareResult {
   const isCharter = values.service === "hourly";
   const distanceKm = Number(values.distanceKm) || 0;
   const hours = Number(values.charterHours) || 0;
+  const route = findRouteForTrip(values.pickup, values.dropoff);
+  const isIntercity =
+    values.service === "intercity" ||
+    (route !== null && route.origin.region !== route.destination.region);
 
   const transferFare = calculateTransferFare({
     distanceKm,
     vehicle,
     pickupTime: values.pickupTime,
+    intercity: isIntercity,
   });
   const charterFare = calculateCharterFare({ hours, vehicle });
   const total = isCharter ? charterFare.total : transferFare.total;
@@ -78,6 +87,13 @@ export function resolveFare(values: FareValues): FareResult {
     const parts = [`${distanceKm} km × ${formatZAR(vehicleRate.ratePerKm)}/km`];
     if (transferFare.minimumApplied) {
       parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
+    }
+    if (transferFare.intercityFee > 0) {
+      parts.push(
+        `+${formatZAR(transferFare.intercityFee)} intercity fee (${formatZAR(
+          INTERCITY_SURCHARGE.fixedFee
+        )} + ${formatZAR(INTERCITY_SURCHARGE.perKm)}/km)`
+      );
     }
     if (transferFare.afterHours) {
       parts.push("+15% after-hours");

@@ -12,6 +12,7 @@ import ContactSection from "@/components/contact/ContactSection";
 import Footer from "@/components/Footer";
 import BookingModal from "@/components/booking/BookingModal";
 import QuoteModal from "@/components/quote/QuoteModal";
+import { DEFAULT_VEHICLE, VehicleId } from "@/lib/rates";
 
 interface HomeClientProps {
   popularRoutes: ReactNode;
@@ -25,20 +26,24 @@ export default function HomeClient({ popularRoutes }: HomeClientProps) {
   const [bookingPickup, setBookingPickup] = useState("");
   const [bookingDropoff, setBookingDropoff] = useState("");
   const [bookingService, setBookingService] = useState("airport");
+  const [bookingVehicle, setBookingVehicle] = useState<VehicleId>(DEFAULT_VEHICLE);
 
   const handleOpenBooking = (
     pickup: string = "",
     dropoff: string = "",
-    service: string = "airport"
+    service: string = "airport",
+    vehicle: VehicleId = DEFAULT_VEHICLE
   ) => {
     setBookingPickup(pickup);
     setBookingDropoff(dropoff);
     setBookingService(service);
+    setBookingVehicle(vehicle);
     setBookingModalOpen(true);
   };
 
   const handleSelectService = (serviceId: string) => {
     setBookingService(serviceId);
+    setBookingVehicle(DEFAULT_VEHICLE);
     setBookingModalOpen(true);
   };
 
@@ -60,7 +65,11 @@ export default function HomeClient({ popularRoutes }: HomeClientProps) {
       <WhyChooseUsSection />
 
       {/* Our Fleet ("Travel in Comfort") */}
-      <FleetSection onBookRideClick={() => handleOpenBooking()} />
+      <FleetSection
+        onBookRideClick={(vehicle) =>
+          handleOpenBooking("", "", "airport", vehicle)
+        }
+      />
 
       {/* Popular Shuttle Routes (server-rendered for SEO) */}
       {popularRoutes}
@@ -84,6 +93,7 @@ export default function HomeClient({ popularRoutes }: HomeClientProps) {
         initialPickup={bookingPickup}
         initialDropoff={bookingDropoff}
         initialService={bookingService}
+        initialVehicle={bookingVehicle}
       />
 
       {/* Interactive Quote Request Modal */}

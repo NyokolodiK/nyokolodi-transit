@@ -55,20 +55,25 @@ through Resend.
 Distance-based pricing lives in **one file**: `src/lib/rates.ts`. The fare is:
 
 ```
-total = max(minimum, distanceKm × ratePerKm)   (+ after-hours surcharge)
+total = max(minimum, distanceKm × ratePerKm)
+      + intercity fee (when applicable)
+      + after-hours surcharge (when applicable)
 ```
 
 | Vehicle | Rate / km | Minimum fare | Day charter |
 |---|---|---|---|
-| Suzuki Dzire (sedan, 1–4 pax) | R11 | R350 | R400/hr (2-hr min) |
+| Suzuki Dzire (sedan, 1–4 pax) | R11.50 | R350 | R400/hr (2-hr min) |
+| Haval H6 GT (luxury SUV, 1–4 pax) | R14 | R350 | R400/hr (2-hr min) |
 | Group Shuttle (minibus, 5–14 pax) | R16 | R550 | R500/hr (2-hr min) |
 
+- **Intercity fee:** R50 fixed + R0.50/km for cross-region routes or bookings
+  marked as Intercity.
 - **After-hours surcharge:** +15% for pickups between 22:00 and 05:59.
 - Day-charter bookings are billed per hour instead of per km.
 - Tolls and parking are excluded from the estimate.
 
-Edit `VEHICLES` and `SURCHARGES` in `src/lib/rates.ts` to change any rate — no
-other file needs touching.
+Edit `VEHICLES`, `INTERCITY_SURCHARGE`, and `SURCHARGES` in `src/lib/rates.ts`
+to change any rate.
 
 ### Address lookup & auto distance (Google Maps)
 The booking form's pickup/drop-off fields offer **address autocomplete** (via

@@ -1,4 +1,8 @@
-import { VehicleId, calculateTransferFare, formatZAR } from "./rates";
+import {
+  VehicleId,
+  calculateTransferFare,
+  formatZAR,
+} from "./rates";
 
 export type LocationType = "airport" | "city" | "suburb" | "resort";
 
@@ -239,12 +243,17 @@ export interface RouteInfo {
   isAirport: boolean;
   serviceType: string;
   sedan: { total: number; display: string };
+  h6gt: { total: number; display: string };
   minibus: { total: number; display: string };
   related: string[];
 }
 
-function buildFare(distanceKm: number, vehicle: VehicleId) {
-  const fare = calculateTransferFare({ distanceKm, vehicle });
+function buildFare(
+  distanceKm: number,
+  vehicle: VehicleId,
+  intercity: boolean
+) {
+  const fare = calculateTransferFare({ distanceKm, vehicle, intercity });
   return { total: fare.total, display: formatZAR(fare.total) };
 }
 
@@ -258,6 +267,7 @@ function resolveServiceType(origin: Location, destination: Location): string {
 
 function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
   const distanceKm = routeDistanceKm(origin.id, destination.id);
+  const intercity = origin.region !== destination.region;
   return {
     slug: routeSlug(origin.id, destination.id),
     origin,
@@ -266,8 +276,9 @@ function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
     travelMinutes: estimateTravelMinutes(distanceKm),
     isAirport: origin.type === "airport" || destination.type === "airport",
     serviceType: resolveServiceType(origin, destination),
-    sedan: buildFare(distanceKm, "sedan"),
-    minibus: buildFare(distanceKm, "minibus"),
+    sedan: buildFare(distanceKm, "sedan", intercity),
+    h6gt: buildFare(distanceKm, "h6-gt", intercity),
+    minibus: buildFare(distanceKm, "minibus", intercity),
     related: [],
   };
 }
@@ -305,6 +316,37 @@ export const ROUTE_BY_SLUG = new Map(ROUTES.map((route) => [route.slug, route]))
 
 export function getRoute(slug: string): RouteInfo | null {
   return ROUTE_BY_SLUG.get(slug) ?? null;
+}
+
+function normalizePlace(value?: string): string {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function placeMatches(input?: string, locationName?: string): boolean {
+  const a = normalizePlace(input);
+  const b = normalizePlace(locationName);
+  if (!a || !b) return false;
+  return a.includes(b) || b.includes(a);
+}
+
+/** Finds the served route matching a free-text pickup/drop-off pair. */
+export function findRouteForTrip(
+  pickup?: string,
+  dropoff?: string
+): RouteInfo | null {
+  if (!pickup || !dropoff) return null;
+
+  return (
+    ROUTES.find(
+      (route) =>
+        placeMatches(pickup, route.origin.name) &&
+        placeMatches(dropoff, route.destination.name)
+    ) ?? null
+  );
 }
 
 /** Curated high-intent routes featured on the home page. */

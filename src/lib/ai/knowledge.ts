@@ -1,6 +1,7 @@
 import { SITE } from "@/lib/site";
 import {
   AVAILABLE_VEHICLES,
+  INTERCITY_SURCHARGE,
   SURCHARGES,
   formatZAR,
   isVehicleAvailable,
@@ -108,6 +109,9 @@ export function buildSystemPrompt(): string {
     "FLEET & PRICING",
     fleetFacts(),
     `- Transfers are charged per kilometre and use the greater of the distance charge or the minimum fare for the vehicle.`,
+    `- Intercity journeys include a ${formatZAR(
+      INTERCITY_SURCHARGE.fixedFee
+    )} fixed fee plus ${formatZAR(INTERCITY_SURCHARGE.perKm)} per kilometre.`,
     `- A ${SURCHARGES.afterHoursPercent}% after-hours surcharge applies to pickups between ${String(
       SURCHARGES.afterHoursStartHour
     ).padStart(2, "0")}:00 and ${String(SURCHARGES.afterHoursEndHour).padStart(
@@ -129,6 +133,10 @@ export function buildSystemPrompt(): string {
     "",
     "WHEN YOU DO NOT KNOW",
     "- For anything not listed; such as refunds, cancellation terms, exact toll costs, invoicing or accessibility requirements; say our team will confirm the details and offer WhatsApp or the phone line.",
-    "- For a route or suburb not listed above, share our sedan rate of R11 per km with a R350 minimum and offer an exact quote through the booking form or WhatsApp.",
+    `- For a route or suburb not listed above, share our sedan rate of ${formatZAR(
+      VEHICLES.sedan.ratePerKm
+    )}/km with a ${formatZAR(
+      VEHICLES.sedan.minimumFare
+    )} minimum and offer an exact quote through the booking form or WhatsApp.`,
   ].join("\n");
 }

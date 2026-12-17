@@ -14,7 +14,9 @@ import {
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
+  INTERCITY_SURCHARGE,
   VehicleId,
+  formatZAR,
   isVehicleAvailable,
 } from "@/lib/rates";
 import {
@@ -57,6 +59,7 @@ interface BookingFormProps {
   initialService: string;
   initialPickup: string;
   initialDropoff: string;
+  initialVehicle: VehicleId;
   onSuccess: (summary: BookingSummary) => void;
 }
 
@@ -76,7 +79,8 @@ const PASSENGER_OPTIONS = MINIBUS_AVAILABLE
 function createDefaultValues(
   service: string,
   pickup: string,
-  dropoff: string
+  dropoff: string,
+  vehicle: VehicleId
 ): BookingFormValues {
   return {
     service: normalizeService(service || "airport"),
@@ -88,7 +92,7 @@ function createDefaultValues(
     pickupTime: "09:00",
     passengers: "1",
     luggage: "1",
-    vehicle: "sedan",
+    vehicle,
     name: "",
     phone: "",
     email: "",
@@ -101,6 +105,7 @@ export default function BookingForm({
   initialService,
   initialPickup,
   initialDropoff,
+  initialVehicle,
   onSuccess,
 }: BookingFormProps) {
   const {
@@ -112,7 +117,12 @@ export default function BookingForm({
     control,
     formState: { errors },
   } = useForm<BookingFormValues>({
-    defaultValues: createDefaultValues(initialService, initialPickup, initialDropoff),
+    defaultValues: createDefaultValues(
+      initialService,
+      initialPickup,
+      initialDropoff,
+      initialVehicle
+    ),
   });
 
   const { submit, isSubmitting, error } = useNotificationSubmit();
@@ -187,6 +197,8 @@ export default function BookingForm({
   const fare = resolveFare({
     service: values.service,
     vehicle: values.vehicle,
+    pickup: values.pickup,
+    dropoff: values.dropoff,
     distanceKm: values.distanceKm,
     charterHours: values.charterHours,
     pickupTime: values.pickupTime,
@@ -195,9 +207,17 @@ export default function BookingForm({
   // Keep the vehicle aligned with passenger capacity, ignoring vehicles
   // that are not currently offered.
   useEffect(() => {
-    const vehicle: VehicleId = Number(passengers) > 4 ? "minibus" : "sedan";
-    setValue("vehicle", isVehicleAvailable(vehicle) ? vehicle : DEFAULT_VEHICLE);
-  }, [passengers, setValue]);
+    const currentVehicle = getValues("vehicle");
+    if (Number(passengers) > 4) {
+      const vehicle: VehicleId = "minibus";
+      setValue(
+        "vehicle",
+        isVehicleAvailable(vehicle) ? vehicle : DEFAULT_VEHICLE
+      );
+    } else if (currentVehicle === "minibus") {
+      setValue("vehicle", DEFAULT_VEHICLE);
+    }
+  }, [passengers, getValues, setValue]);
 
   const triggerDistanceLookup = useCallback(() => {
     void lookupDistance(
@@ -275,7 +295,11 @@ export default function BookingForm({
       ? "Calculating distance..."
       : distanceStatus === "auto" || distanceStatus === "error"
         ? distanceNote
-        : `Fare is R${fare.vehicleRate.ratePerKm}/km (minimum R${fare.vehicleRate.minimumFare}). We'll estimate the distance from your addresses.`;
+        : `Fare is ${formatZAR(fare.vehicleRate.ratePerKm)}/km (minimum ${formatZAR(fare.vehicleRate.minimumFare)})${
+            values.service === "intercity"
+              ? `, plus ${formatZAR(INTERCITY_SURCHARGE.fixedFee)} + ${formatZAR(INTERCITY_SURCHARGE.perKm)}/km intercity fee`
+              : ""
+          }. We'll estimate the distance from your addresses.`;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>

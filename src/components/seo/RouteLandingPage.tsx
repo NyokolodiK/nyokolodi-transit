@@ -26,6 +26,7 @@ import BookingModal from "@/components/booking/BookingModal";
 import { SITE } from "@/lib/site";
 import { routeWhatsAppLink } from "@/lib/messages";
 import { isVehicleAvailable } from "@/lib/rates";
+import type { VehicleId } from "@/lib/rates";
 import type { RouteContent } from "@/lib/route-content";
 import {
   Breadcrumb,
@@ -58,9 +59,14 @@ export default function RouteLandingPage({
   breadcrumbs,
 }: RouteLandingPageProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [bookingVehicle, setBookingVehicle] = useState<VehicleId>("sedan");
   const { origin, destination, distanceKm, travelMinutes } = route;
+  const showH6Gt = isVehicleAvailable("h6-gt");
   const showMinibus = isVehicleAvailable("minibus");
-  const openBooking = () => setBookingOpen(true);
+  const openBooking = (vehicle: VehicleId = "sedan") => {
+    setBookingVehicle(vehicle);
+    setBookingOpen(true);
+  };
   const whatsappLink = routeWhatsAppLink({
     origin: origin.name,
     destination: destination.name,
@@ -92,7 +98,7 @@ export default function RouteLandingPage({
               {SITE.phoneDisplay}
             </a>
             <button
-              onClick={openBooking}
+              onClick={() => openBooking()}
               className="inline-flex items-center gap-2 bg-[#0E4D25] hover:bg-[#083E1A] text-white px-4 sm:px-5 py-2.5 rounded-full text-sm font-medium shadow-md transition-all active:scale-95"
             >
               <Calendar className="w-4 h-4 text-emerald-300" />
@@ -194,7 +200,7 @@ export default function RouteLandingPage({
 
             <div className="mt-7 flex flex-wrap gap-3">
               <button
-                onClick={openBooking}
+                onClick={() => openBooking()}
                 className="inline-flex items-center gap-2 bg-[#146C36] hover:bg-[#0E4D25] text-white font-bold rounded-full px-7 py-3.5 text-sm shadow-lg transition-all hover:scale-[1.02] active:scale-95"
               >
                 <Calendar className="w-4 h-4" />
@@ -219,7 +225,11 @@ export default function RouteLandingPage({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-10">
         <div
           className={`grid grid-cols-1 gap-4 ${
-            showMinibus ? "md:grid-cols-2" : "max-w-xl"
+            showMinibus && showH6Gt
+              ? "md:grid-cols-2 lg:grid-cols-3"
+              : showMinibus || showH6Gt
+                ? "max-w-3xl md:grid-cols-2"
+                : "max-w-xl"
           }`}
         >
           <FareCard
@@ -227,22 +237,33 @@ export default function RouteLandingPage({
             capacity="1 - 4 passengers"
             price={route.sedan.display}
             highlight={false}
-            onBook={openBooking}
+            onBook={() => openBooking("sedan")}
           />
+          {showH6Gt && (
+            <FareCard
+              name="Haval H6 GT Luxury SUV"
+              capacity="1 - 4 passengers"
+              price={route.h6gt.display}
+              highlight
+              badgeLabel="Luxury"
+              onBook={() => openBooking("h6-gt")}
+            />
+          )}
           {showMinibus && (
             <FareCard
               name="Group Shuttle (Minibus)"
               capacity="5 - 14 passengers"
               price={route.minibus.display}
               highlight
-              onBook={openBooking}
+              onBook={() => openBooking("minibus")}
             />
           )}
         </div>
         <p className="mt-3 text-xs text-gray-500">
           Estimates based on a {distanceKm} km road distance. Tolls and parking
-          excluded. After-hours pickups (22:00 - 05:59) carry a 15% surcharge,
-          shown before you confirm.
+          excluded. Intercity trips include a R50 fixed fee plus R0.50/km.
+          After-hours pickups (22:00 - 05:59) carry a 15% surcharge, shown
+          before you confirm.
         </p>
       </section>
 
@@ -413,7 +434,7 @@ export default function RouteLandingPage({
           </div>
           <div className="flex flex-wrap gap-3">
             <button
-              onClick={openBooking}
+              onClick={() => openBooking()}
               className="inline-flex items-center gap-2 bg-white hover:bg-gray-100 text-[#0E4D25] font-bold rounded-full px-6 py-3 text-sm shadow-lg transition-all active:scale-95"
             >
               <Calendar className="w-4 h-4" />
@@ -472,6 +493,7 @@ export default function RouteLandingPage({
         initialPickup={origin.name}
         initialDropoff={destination.name}
         initialService={route.isAirport ? "airport" : "intercity"}
+        initialVehicle={bookingVehicle}
       />
     </div>
   );
@@ -482,12 +504,14 @@ function FareCard({
   capacity,
   price,
   highlight,
+  badgeLabel,
   onBook,
 }: {
   name: string;
   capacity: string;
   price: string;
   highlight: boolean;
+  badgeLabel?: string;
   onBook: () => void;
 }) {
   return (
@@ -502,7 +526,7 @@ function FareCard({
             <h3 className="font-bold text-gray-900">{name}</h3>
             {highlight && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF9EE] px-2 py-0.5 text-[10px] font-bold text-[#146C36] uppercase tracking-wide">
-                <BadgeCheck className="w-3 h-3" /> Groups
+                <BadgeCheck className="w-3 h-3" /> {badgeLabel ?? "Groups"}
               </span>
             )}
           </div>

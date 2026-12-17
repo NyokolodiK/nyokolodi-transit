@@ -81,8 +81,24 @@ test("estimateDirectiveFare ignores quote directives", () => {
   );
 });
 
-test("normalizeVehicleId maps group bookings to the minibus", () => {
+test("normalizeVehicleId maps fleet names to their vehicle IDs", () => {
   assert.equal(normalizeVehicleId("Group Shuttle (Minibus)"), "minibus");
+  assert.equal(normalizeVehicleId("Haval H6 GT"), "h6-gt");
   assert.equal(normalizeVehicleId("Suzuki Dzire"), "sedan");
   assert.equal(normalizeVehicleId(undefined), "sedan");
+});
+
+test("estimateDirectiveFare includes the intercity fee and H6 GT rate", () => {
+  const estimate = estimateDirectiveFare({
+    kind: "booking",
+    service: "Intercity Transfer",
+    pickup: "Centurion",
+    dropoff: "Sun City",
+    vehicle: "Haval H6 GT",
+    time: "10:00",
+  });
+
+  assert.ok(estimate);
+  assert.match(estimate?.explanation ?? "", /intercity fee/);
+  assert.ok((estimate?.total ?? 0) > (estimate?.distanceKm ?? 0) * 14);
 });
