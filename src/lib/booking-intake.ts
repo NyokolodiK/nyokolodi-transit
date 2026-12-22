@@ -22,11 +22,19 @@ export async function processNotification(
     const stored = await saveBooking(payload);
     if (!stored.ok) {
       console.error("[booking] Supabase save failed:", stored.error);
+      return {
+        ok: false,
+        error: "We couldn't record your booking request. Please try again or contact us directly.",
+      };
     }
   } else if (payload.type === "quote") {
     const stored = await saveQuote(payload);
     if (!stored.ok) {
       console.error("[quote] Supabase save failed:", stored.error);
+      return {
+        ok: false,
+        error: "We couldn't record your quote request. Please try again or contact us directly.",
+      };
     }
   }
 

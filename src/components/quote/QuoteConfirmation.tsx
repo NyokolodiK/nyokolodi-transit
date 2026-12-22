@@ -1,6 +1,5 @@
 import { CheckCircle2, MessageSquare } from "lucide-react";
 import { QuoteSummary } from "@/lib/quote";
-import Alert from "@/components/ui/Alert";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
 interface QuoteConfirmationProps {
@@ -28,12 +27,6 @@ export default function QuoteConfirmation({ summary, onClose }: QuoteConfirmatio
         possible.
       </p>
 
-      {summary.warning && (
-        <div className="mt-3 max-w-md mx-auto">
-          <Alert>{summary.warning}</Alert>
-        </div>
-      )}
-
       <div className="mt-6 bg-[#FAFDFB] border border-emerald-100 rounded-2xl p-4 text-left max-w-md mx-auto text-xs space-y-1.5">
         <div className="flex justify-between font-bold">
           <span className="text-gray-500">Quote ID:</span>
@@ -46,6 +39,14 @@ export default function QuoteConfirmation({ summary, onClose }: QuoteConfirmatio
         <div className="flex justify-between">
           <span className="text-gray-500">Service:</span>
           <span className="font-semibold text-gray-900">{summary.serviceType}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-500">Vehicle:</span>
+          <span className="font-semibold text-gray-900">{summary.vehicleType}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-500">Fleet size:</span>
+          <span className="font-semibold text-gray-900">{summary.estimatedVehicles}</span>
         </div>
       </div>
 

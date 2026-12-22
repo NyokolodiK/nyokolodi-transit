@@ -14,8 +14,8 @@ export default function FareSummary({ display, explanation }: FareSummaryProps) 
         <span className="block text-[11px] text-gray-500">{explanation}</span>
       </div>
       <div className="text-right text-[11px] text-gray-500">
-        <span className="block font-medium text-emerald-800">No hidden extras</span>
-        <span>Pay cash, card, or EFT</span>
+        <span className="block font-medium text-emerald-800">Estimate only</span>
+        <span>Cash or Bank EFT</span>
       </div>
     </div>
   );

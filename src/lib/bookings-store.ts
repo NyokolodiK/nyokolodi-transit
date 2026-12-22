@@ -3,6 +3,7 @@ import type { BookingNotification } from "./notification";
 import { normalizePaymentMethod, type PaymentMethod } from "./payment";
 
 export type BookingStatus =
+  | "awaiting_dispatch"
   | "awaiting_eft"
   | "confirmed_cash"
   | "confirmed_paid"
@@ -44,15 +45,15 @@ export function getSupabaseConfig(
   return { url, serviceRoleKey };
 }
 
-export function initialBookingStatus(paymentMethod: PaymentMethod): BookingStatus {
-  return paymentMethod === "cash" ? "confirmed_cash" : "awaiting_eft";
+export function initialBookingStatus(): BookingStatus {
+  return "awaiting_dispatch";
 }
 
 export function toBookingRecord(payload: BookingNotification): BookingRecord {
   const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
   return {
     reference: payload.reference,
-    status: initialBookingStatus(paymentMethod),
+    status: initialBookingStatus(),
     payment_method: paymentMethod,
     service: payload.service,
     pickup: payload.pickup,

@@ -4,6 +4,7 @@ export interface QuoteSummary {
   contactName: string;
   email: string;
   serviceType: string;
+  vehicleType: string;
+  estimatedVehicles: string;
   whatsAppLink: string;
-  warning?: string;
 }

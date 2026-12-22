@@ -8,6 +8,7 @@ export interface QuoteRecord {
   phone: string;
   email: string;
   service_type: string;
+  vehicle_type?: string;
   estimated_vehicles: string;
   notes: string;
 }
@@ -20,6 +21,7 @@ export function toQuoteRecord(payload: QuoteNotification): QuoteRecord {
     phone: payload.phone,
     email: payload.email,
     service_type: payload.serviceType,
+    vehicle_type: payload.vehicleType,
     estimated_vehicles: payload.estimatedVehicles,
     notes: payload.notes,
   };

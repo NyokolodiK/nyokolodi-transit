@@ -55,6 +55,7 @@ function buildPayload(type: string, raw: RawPayload): NotificationPayload {
       phone: asString(raw.phone),
       email: asString(raw.email),
       serviceType: asString(raw.serviceType),
+      vehicleType: asString(raw.vehicleType) || undefined,
       estimatedVehicles: asString(raw.estimatedVehicles),
       notes: asString(raw.notes),
     };

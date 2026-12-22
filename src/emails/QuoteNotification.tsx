@@ -26,6 +26,7 @@ export default function QuoteNotificationEmail(data: QuoteNotification) {
           { label: "Phone", value: data.phone },
           { label: "Email", value: data.email },
           { label: "Service", value: data.serviceType },
+          { label: "Vehicle Type", value: data.vehicleType },
           { label: "Fleet Size", value: data.estimatedVehicles },
           { label: "Additional Details", value: data.notes, wide: true },
         ]}

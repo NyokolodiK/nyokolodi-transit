@@ -32,6 +32,7 @@ export interface QuoteNotification {
   phone: string;
   email: string;
   serviceType: string;
+  vehicleType?: string;
   estimatedVehicles: string;
   notes: string;
 }

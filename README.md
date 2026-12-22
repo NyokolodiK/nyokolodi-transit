@@ -44,12 +44,19 @@ Nyokolodi Transit is a professional shuttle and chauffeur service headquartered 
 All three forms (`BookingModal`, `QuoteModal`, `ContactSection`) submit to a
 single Next.js Route Handler at `src/app/api/booking/route.ts`, which emails the
 details via **Resend**. Bookings additionally offer a **WhatsApp** button so the
-customer can confirm instantly.
+customer can send the request details directly to the team.
 
 The same intake pipeline (`src/lib/booking-intake.ts`) powers the AI assistant
 on the web and on WhatsApp. Bookings and quote requests are persisted in
-Supabase (see `supabase/migrations`) when it is configured; emails always go out
-through Resend.
+Supabase (see `supabase/migrations`) when it is configured; a configured
+database save failure is reported instead of showing a successful submission.
+Emails go out through Resend.
+
+The website's corporate quote form selects a vehicle from the same currently
+available fleet as the booking form, plus the requested fleet size. Apply
+`003_quote_vehicle_type.sql` to add the vehicle type to existing Supabase quote
+records, and `004_booking_dispatch_status.sql` to track new bookings as awaiting
+dispatch confirmation instead of treating cash requests as already confirmed.
 
 ### Pricing
 Distance-based pricing lives in **one file**: `src/lib/rates.ts`. The fare is:

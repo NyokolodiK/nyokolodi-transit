@@ -256,6 +256,7 @@ export default function BookingForm({
     };
 
     const result = await submit(payload);
+    if (!result.ok) return;
 
     onSuccess({
       reference,
@@ -267,7 +268,6 @@ export default function BookingForm({
       vehicleLabel: fare.vehicleRate.label,
       fareDisplay: fare.display,
       paymentMethod: data.paymentMethod,
-      warning: result.ok ? undefined : result.error,
       whatsAppLink: bookingWhatsAppLink({
         reference,
         name: data.name,
@@ -477,6 +477,7 @@ export default function BookingForm({
             <Input
               type="text"
               placeholder="e.g. Sipho Ndlovu"
+              autoComplete="name"
               {...register("name", { required: "Your name is required" })}
             />
           </Field>
@@ -485,6 +486,7 @@ export default function BookingForm({
             <Input
               type="tel"
               placeholder="e.g. 082 123 4567"
+              autoComplete="tel"
               {...register("phone", {
                 required: "Phone number is required",
                 minLength: { value: 9, message: "Enter a valid phone number" },
@@ -499,6 +501,7 @@ export default function BookingForm({
               type="email"
               placeholder="you@example.co.za"
               icon={<Mail className="w-4 h-4" />}
+              autoComplete="email"
               {...register("email", {
                 required: "Email is required",
                 pattern: {
@@ -520,29 +523,40 @@ export default function BookingForm({
           )}
         </div>
 
-        <Field label="Payment Method">
+        <fieldset>
+          <legend className="block text-xs font-medium text-gray-700 mb-1.5">
+            Payment Method
+          </legend>
           <div className="grid grid-cols-2 gap-2.5">
             {(["eft", "cash"] as const).map((method) => {
               const selected = values.paymentMethod === method;
               const Icon = method === "eft" ? Building2 : Banknote;
               return (
-                <button
+                <label
                   key={method}
-                  type="button"
-                  onClick={() => setValue("paymentMethod", method)}
-                  className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                    selected
-                      ? "border-[#146C36] bg-[#EAF7EE] text-[#0E4D25]"
-                      : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
-                  }`}
+                  className="cursor-pointer"
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{PAYMENT_LABELS[method]}</span>
-                </button>
+                  <input
+                    className="peer sr-only"
+                    type="radio"
+                    value={method}
+                    {...register("paymentMethod")}
+                  />
+                  <span
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#146C36] peer-focus-visible:ring-offset-2 ${
+                      selected
+                        ? "border-[#146C36] bg-[#EAF7EE] text-[#0E4D25]"
+                        : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{PAYMENT_LABELS[method]}</span>
+                  </span>
+                </label>
               );
             })}
           </div>
-        </Field>
+        </fieldset>
       </div>
 
       <FareSummary display={fare.display} explanation={fare.explanation} />
@@ -550,7 +564,7 @@ export default function BookingForm({
       {error && <Alert>{error}</Alert>}
 
       <Button type="submit" variant="primary" isLoading={isSubmitting} className="w-full">
-        <span>Confirm &amp; Generate Booking</span>
+        <span>Submit Booking Request</span>
         <ArrowRight className="w-4 h-4" />
       </Button>
     </form>

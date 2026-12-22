@@ -1,7 +1,6 @@
 import { CheckCircle2, MessageSquare } from "lucide-react";
 import { BookingSummary } from "@/lib/booking";
 import { formatPaymentMethod } from "@/lib/payment";
-import Alert from "@/components/ui/Alert";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
 interface BookingConfirmationProps {
@@ -20,21 +19,15 @@ export default function BookingConfirmation({
       </div>
 
       <span className="text-xs font-bold text-[#199A3F] uppercase tracking-wider">
-        Booking Received
+        Booking Request Received
       </span>
       <h3 className="text-2xl font-black text-gray-900 mt-1">
         Thank You, {summary.name}!
       </h3>
       <p className="text-xs sm:text-sm text-gray-600 mt-2 max-w-sm mx-auto">
-        Your shuttle reservation has been recorded and emailed to our dispatch
-        team. Tap below to confirm instantly on WhatsApp.
+        Your request has been sent to dispatch. They&apos;ll confirm vehicle
+        availability and the final fare before your trip.
       </p>
-
-      {summary.warning && (
-        <div className="mt-3 max-w-md mx-auto">
-          <Alert>{summary.warning}</Alert>
-        </div>
-      )}
 
       <div className="mt-6 bg-[#FAFDFB] border border-emerald-100 rounded-2xl p-4 text-left space-y-2.5 max-w-md mx-auto">
         <div className="flex justify-between items-center pb-2 border-b border-gray-100">
@@ -58,7 +51,7 @@ export default function BookingConfirmation({
           </span>
         </div>
         <div className="flex justify-between text-xs">
-          <span className="text-gray-500">Vehicle Assigned:</span>
+          <span className="text-gray-500">Requested Vehicle:</span>
           <span className="font-semibold text-gray-900">{summary.vehicleLabel}</span>
         </div>
         <div className="flex justify-between text-xs">
@@ -75,10 +68,10 @@ export default function BookingConfirmation({
 
       {summary.paymentMethod === "eft" && (
         <p className="text-xs text-gray-600 mt-3 max-w-md mx-auto">
-          We&apos;ve emailed EFT payment instructions with reference{" "}
-          <span className="font-semibold text-gray-900">{summary.reference}</span>.
-          Tap below to send your Proof of Payment on WhatsApp for instant
-          confirmation.
+          Wait for dispatch to confirm availability and the final fare before
+          paying by EFT. Use reference{" "}
+          <span className="font-semibold text-gray-900">{summary.reference}</span>{" "}
+          and send proof of payment on WhatsApp.
         </p>
       )}
 
@@ -91,7 +84,7 @@ export default function BookingConfirmation({
           className="w-full text-sm"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Confirm Instantly via WhatsApp</span>
+          <span>Send Details via WhatsApp</span>
         </ButtonLink>
 
         <Button

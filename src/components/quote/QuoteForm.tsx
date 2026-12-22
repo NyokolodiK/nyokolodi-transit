@@ -5,6 +5,11 @@ import { ArrowRight, Building2 } from "lucide-react";
 import { QuoteNotification } from "@/lib/notification";
 import { quoteWhatsAppLink } from "@/lib/messages";
 import { QuoteSummary } from "@/lib/quote";
+import {
+  AVAILABLE_VEHICLES,
+  DEFAULT_VEHICLE,
+} from "@/lib/rates";
+import type { VehicleId } from "@/lib/rates";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 import Button from "@/components/ui/Button";
 import Alert from "@/components/ui/Alert";
@@ -19,6 +24,7 @@ interface QuoteFormValues {
   phone: string;
   email: string;
   serviceType: string;
+  vehicleType: VehicleId;
   estimatedVehicles: string;
   notes: string;
 }
@@ -29,7 +35,8 @@ const DEFAULT_VALUES: QuoteFormValues = {
   phone: "",
   email: "",
   serviceType: "Corporate Employee Commute",
-  estimatedVehicles: "1 - 2 Sedans",
+  vehicleType: DEFAULT_VEHICLE,
+  estimatedVehicles: "1 - 2 vehicles",
   notes: "",
 };
 
@@ -48,6 +55,9 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
 
   const onSubmit = async (data: QuoteFormValues) => {
     const quoteId = `QT-${Math.floor(10000 + Math.random() * 90000)}`;
+    const vehicleType =
+      AVAILABLE_VEHICLES.find((vehicle) => vehicle.id === data.vehicleType)
+        ?.label ?? data.vehicleType;
 
     const payload: QuoteNotification = {
       type: "quote",
@@ -57,11 +67,13 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
       phone: data.phone,
       email: data.email,
       serviceType: data.serviceType,
+      vehicleType,
       estimatedVehicles: data.estimatedVehicles,
       notes: data.notes,
     };
 
     const result = await submit(payload);
+    if (!result.ok) return;
 
     onSuccess({
       quoteId,
@@ -69,7 +81,8 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
       contactName: data.contactName,
       email: data.email,
       serviceType: data.serviceType,
-      warning: result.ok ? undefined : result.error,
+      vehicleType,
+      estimatedVehicles: data.estimatedVehicles,
       whatsAppLink: quoteWhatsAppLink({ ...payload }),
     });
   };
@@ -81,6 +94,7 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
           type="text"
           placeholder="e.g. Corporate Head Office / Agency"
           icon={<Building2 className="w-4 h-4" />}
+          autoComplete="organization"
           {...register("companyName", { required: "Company name is required" })}
         />
       </Field>
@@ -90,6 +104,7 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
           <Input
             type="text"
             placeholder="e.g. Thabo Nkosi"
+            autoComplete="name"
             {...register("contactName", { required: "Contact person is required" })}
           />
         </Field>
@@ -98,6 +113,7 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
           <Input
             type="tel"
             placeholder="e.g. 082 000 0000"
+            autoComplete="tel"
             {...register("phone", {
               required: "Phone number is required",
               minLength: { value: 9, message: "Enter a valid phone number" },
@@ -110,6 +126,7 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
         <Input
           type="email"
           placeholder="contact@company.co.za"
+          autoComplete="email"
           {...register("email", {
             required: "Email is required",
             pattern: {
@@ -138,11 +155,22 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
           </Select>
         </Field>
 
+        <Field label="Vehicle Type">
+          <Select {...register("vehicleType")}>
+            {AVAILABLE_VEHICLES.map((vehicle) => (
+              <option key={vehicle.id} value={vehicle.id}>
+                {vehicle.shortLabel}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
         <Field label="Fleet Size Needed">
           <Select {...register("estimatedVehicles")}>
-            <option value="1 - 2 Sedans">1 - 2 Suzuki Dzires</option>
-            <option value="3 - 5 Vehicles">3 - 5 Sedans</option>
-            <option value="Multi-vehicle Fleet">Full Fleet (10+ Vehicles)</option>
+            <option value="1 - 2 vehicles">1 - 2 vehicles</option>
+            <option value="3 - 5 vehicles">3 - 5 vehicles</option>
+            <option value="6 - 10 vehicles">6 - 10 vehicles</option>
+            <option value="10+ vehicles">10+ vehicles</option>
           </Select>
         </Field>
       </div>

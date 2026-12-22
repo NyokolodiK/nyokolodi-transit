@@ -36,9 +36,9 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
   return (
     <EmailLayout
       preview={`We've received your booking ${data.reference}`}
-      eyebrow="Booking Received"
+      eyebrow="Booking Request Received"
       heading={`Thank you, ${firstName}!`}
-      intro={`Your shuttle request has been received. Our dispatch team is checking availability and will confirm your booking shortly — you don't need to do anything else.`}
+      intro="Your shuttle request has been received. Our dispatch team will check availability and confirm the final fare before your trip."
     >
       <Badge>{data.reference}</Badge>
 
@@ -88,13 +88,13 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
         items={
           paymentMethod === "eft"
             ? [
-                "We review your route and confirm vehicle availability.",
-                `Pay via Bank EFT using reference ${data.reference} and send your Proof of Payment on WhatsApp.`,
+                "We review your route, vehicle availability and final fare.",
+                `After dispatch confirms, pay via Bank EFT using reference ${data.reference} and send your Proof of Payment on WhatsApp.`,
                 "Once payment reflects, your trip is confirmed and driver details are shared before pickup.",
               ]
             : [
-                "We review your route and confirm vehicle availability.",
-                "You receive a confirmation with your final fare.",
+                "We review your route, vehicle availability and final fare.",
+                "Dispatch sends you the booking confirmation.",
                 "Pay cash directly to your driver on pickup.",
               ]
         }
@@ -127,7 +127,7 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
             fare: data.fare,
             paymentMethod,
           })}
-          label="Confirm on WhatsApp"
+          label="Send details via WhatsApp"
           background={COLORS.whatsapp}
         />
         <ActionButton

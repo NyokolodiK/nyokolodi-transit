@@ -26,6 +26,7 @@ export default function QuoteConfirmationEmail(data: QuoteNotification) {
           { label: "Company", value: data.companyName },
           { label: "Contact", value: data.contactName },
           { label: "Service", value: data.serviceType },
+          { label: "Vehicle Type", value: data.vehicleType },
           { label: "Fleet Size", value: data.estimatedVehicles },
           { label: "Additional Details", value: data.notes, wide: true },
         ]}
@@ -49,6 +50,7 @@ export default function QuoteConfirmationEmail(data: QuoteNotification) {
             phone: data.phone,
             email: data.email,
             serviceType: data.serviceType,
+            vehicleType: data.vehicleType,
             estimatedVehicles: data.estimatedVehicles,
             notes: data.notes,
           })}

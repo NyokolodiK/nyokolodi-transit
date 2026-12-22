@@ -23,7 +23,7 @@ export interface BookingMessageInput {
 
 export function bookingWhatsAppLink(input: BookingMessageInput): string {
   const lines = [
-    `Hello ${SITE.name}, I would like to confirm my booking:`,
+    `Hello ${SITE.name}, I submitted a booking request and would like to confirm availability:`,
     `- Reference: ${input.reference}`,
     `- Name: ${input.name}`,
     `- Phone: ${input.phone}`,
@@ -50,6 +50,7 @@ export interface QuoteMessageInput {
   phone: string;
   email: string;
   serviceType: string;
+  vehicleType?: string;
   estimatedVehicles: string;
   notes?: string;
 }
@@ -63,6 +64,7 @@ export function quoteWhatsAppLink(input: QuoteMessageInput): string {
     `- Phone: ${input.phone}`,
     `- Email: ${input.email}`,
     `- Service: ${input.serviceType}`,
+    input.vehicleType ? `- Vehicle Type: ${input.vehicleType}` : "",
     `- Fleet Size: ${input.estimatedVehicles}`,
     input.notes ? `- Notes: ${input.notes}` : "",
   ].filter(Boolean);

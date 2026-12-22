@@ -123,5 +123,4 @@ export interface BookingSummary {
   fareDisplay: string;
   paymentMethod: PaymentMethod;
   whatsAppLink: string;
-  warning?: string;
 }

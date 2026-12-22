@@ -42,10 +42,13 @@ test("getSupabaseConfig requires both URL and service role key", () => {
   );
 });
 
-test("initialBookingStatus maps eft to awaiting_eft and cash to confirmed_cash", () => {
-  assert.equal(initialBookingStatus("eft"), "awaiting_eft");
-  assert.equal(initialBookingStatus("cash"), "confirmed_cash");
-  assert.equal(toBookingRecord(SAMPLE_BOOKING).status, "awaiting_eft");
+test("new booking records wait for dispatch confirmation regardless of payment method", () => {
+  assert.equal(initialBookingStatus(), "awaiting_dispatch");
+  assert.equal(toBookingRecord(SAMPLE_BOOKING).status, "awaiting_dispatch");
+  assert.equal(
+    toBookingRecord({ ...SAMPLE_BOOKING, paymentMethod: "cash" }).status,
+    "awaiting_dispatch"
+  );
 });
 
 test("createConfirmToken and verifyConfirmToken validate HMAC signatures", () => {
@@ -89,7 +92,7 @@ test("saveBooking posts record to Supabase REST API", async () => {
   assert.equal(calledUrl, "https://demo.supabase.co/rest/v1/bookings");
   assert.equal(calledMethod, "POST");
   assert.match(sentBody, /"reference":"NYO-104200"/);
-  assert.match(sentBody, /"status":"awaiting_eft"/);
+  assert.match(sentBody, /"status":"awaiting_dispatch"/);
 });
 
 test("confirmEftBooking patches booking status to confirmed_paid", async () => {
