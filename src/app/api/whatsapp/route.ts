@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getWhatsAppConfig,
+  getWhatsAppVerifyToken,
   parseWebhookPayload,
   verifySignature,
   verifyWebhookSubscription,
@@ -12,14 +13,13 @@ export const dynamic = "force-dynamic";
 
 /** Meta webhook verification handshake. */
 export async function GET(request: Request) {
-  const config = getWhatsAppConfig();
   const { searchParams } = new URL(request.url);
 
   const challenge = verifyWebhookSubscription({
     mode: searchParams.get("hub.mode"),
     token: searchParams.get("hub.verify_token"),
     challenge: searchParams.get("hub.challenge"),
-    verifyToken: config?.verifyToken,
+    verifyToken: getWhatsAppVerifyToken(),
   });
 
   if (challenge === null) {
@@ -36,13 +36,17 @@ export async function POST(request: Request) {
     return new NextResponse("WhatsApp is not configured.", { status: 503 });
   }
 
-  const raw = await request.text();
+  if (!config.appSecret) {
+    return new NextResponse(
+      "WhatsApp webhook signature verification is not configured.",
+      { status: 503 }
+    );
+  }
 
-  if (config.appSecret) {
-    const signature = request.headers.get("x-hub-signature-256");
-    if (!verifySignature(raw, signature, config.appSecret)) {
-      return new NextResponse("Invalid signature.", { status: 401 });
-    }
+  const raw = await request.text();
+  const signature = request.headers.get("x-hub-signature-256");
+  if (!verifySignature(raw, signature, config.appSecret)) {
+    return new NextResponse("Invalid signature.", { status: 401 });
   }
 
   let payload: unknown;

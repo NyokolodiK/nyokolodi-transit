@@ -12,6 +12,21 @@ interface NotifyOptions {
   fetchImpl?: typeof fetch;
 }
 
+const TEMPLATE_ENV_KEYS = {
+  booking: {
+    name: "WHATSAPP_BOOKING_TEMPLATE",
+    language: "WHATSAPP_BOOKING_TEMPLATE_LANG",
+  },
+  quote: {
+    name: "WHATSAPP_QUOTE_TEMPLATE",
+    language: "WHATSAPP_QUOTE_TEMPLATE_LANG",
+  },
+  contact: {
+    name: "WHATSAPP_CONTACT_TEMPLATE",
+    language: "WHATSAPP_CONTACT_TEMPLATE_LANG",
+  },
+} as const;
+
 function summaryLines(payload: NotificationPayload): string[] {
   if (payload.type === "booking") {
     return [
@@ -39,10 +54,7 @@ function summaryLines(payload: NotificationPayload): string[] {
   ];
 }
 
-/**
- * Body parameters for the approved utility template, in order:
- * {{1}} name, {{2}} reference, {{3}} route, {{4}} date & time, {{5}} fare.
- */
+/** Returns the body parameters expected by the matching notification template. */
 function templateParams(payload: NotificationPayload): string[] {
   if (payload.type === "booking") {
     return [
@@ -62,9 +74,9 @@ function templateParams(payload: NotificationPayload): string[] {
 /**
  * Notifies the customer over WhatsApp.
  * - "session": free-form reply, valid while the 24h customer service window
- *   is open (WhatsApp-originated chats). Costs nothing.
+ *   is open (WhatsApp-originated chats).
  * - "template": approved utility template, required for business-initiated
- *   messages (e.g. after a website booking). Billed per message by Meta.
+ *   messages (e.g. after a website booking).
  *
  * Returns null when WhatsApp or the template is not configured.
  */
@@ -83,14 +95,15 @@ export async function notifyCustomerOnWhatsApp(
     });
   }
 
-  const template = env.WHATSAPP_BOOKING_TEMPLATE?.trim();
+  const templateKeys = TEMPLATE_ENV_KEYS[payload.type];
+  const template = env[templateKeys.name]?.trim();
   if (!template) return null;
 
   return sendWhatsAppTemplate(
     payload.phone,
     {
       name: template,
-      language: env.WHATSAPP_BOOKING_TEMPLATE_LANG?.trim() || "en",
+      language: env[templateKeys.language]?.trim() || "en",
       bodyParams: templateParams(payload),
     },
     { config, fetchImpl: options.fetchImpl }

@@ -8,6 +8,13 @@ export interface WhatsAppConfig {
   verifyToken?: string;
 }
 
+export function getWhatsAppVerifyToken(
+  env: Record<string, string | undefined> = process.env
+): string | undefined {
+  const verifyToken = env.WHATSAPP_VERIFY_TOKEN?.trim();
+  return verifyToken || undefined;
+}
+
 /**
  * Reads the WhatsApp Cloud API settings from the environment.
  * Returns null when the integration is not configured, so every caller can
@@ -23,9 +30,9 @@ export function getWhatsAppConfig(
   return {
     token,
     phoneNumberId,
-    apiVersion: env.WHATSAPP_API_VERSION?.trim() || "v21.0",
+    apiVersion: env.WHATSAPP_API_VERSION?.trim() || "v27.0",
     appSecret: env.WHATSAPP_APP_SECRET?.trim() || undefined,
-    verifyToken: env.WHATSAPP_VERIFY_TOKEN?.trim() || undefined,
+    verifyToken: getWhatsAppVerifyToken(env),
   };
 }
 

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
+  getWhatsAppVerifyToken,
   normalizeWhatsAppNumber,
   parseWebhookPayload,
   verifySignature,
@@ -137,6 +138,20 @@ test("verifyWebhookSubscription echoes the challenge only for the right token", 
       verifyToken: "token",
     }),
     null
+  );
+});
+
+test("getWhatsAppVerifyToken works before API credentials are configured", () => {
+  assert.equal(
+    getWhatsAppVerifyToken({ WHATSAPP_VERIFY_TOKEN: " verify-me " }),
+    "verify-me"
+  );
+  assert.equal(
+    getWhatsAppVerifyToken({
+      WHATSAPP_TOKEN: "api-token",
+      WHATSAPP_PHONE_NUMBER_ID: "123",
+    }),
+    undefined
   );
 });
 
