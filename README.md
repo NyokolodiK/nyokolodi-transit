@@ -114,7 +114,7 @@ Phone, WhatsApp, email and addresses are centralised in `src/lib/site.ts`.
    `503` and the forms fall back to the WhatsApp option.
 
 ### AI Assistant (Gemini)
-The site includes a floating chat assistant ("Sibo") that answers questions
+The site includes a floating chat assistant ("Nyoks") that answers questions
 about services, routes and pricing, and helps visitors request a booking.
 
 - **Provider:** Google Gemini free tier via the REST API (no extra SDK).
@@ -138,16 +138,20 @@ about services, routes and pricing, and helps visitors request a booking.
   model never invents prices.
 
 ### WhatsApp AI Assistant (optional)
-The same assistant ("Sibo") can answer on WhatsApp through the Meta
+The same assistant ("Nyoks") can answer on WhatsApp through the Meta
 **WhatsApp Business Cloud API**. Inbound messages hit `/api/whatsapp`, which
 verifies Meta's signature, dedupes retries and runs the conversation.
 
 1. Create a Meta app with the WhatsApp product and note the phone number ID
-   and a permanent access token.
-2. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`
-   and `WHATSAPP_APP_SECRET` in `.env.local` (see `.env.example`).
-3. In the Meta app dashboard, point the WhatsApp webhook at
-   `https://<your-domain>/api/whatsapp` and subscribe to the `messages` field.
+   from API Setup. For production, create a system-user access token with
+   `whatsapp_business_messaging` and `whatsapp_business_management` access.
+2. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`,
+   `WHATSAPP_APP_SECRET` and a currently supported `WHATSAPP_API_VERSION` in
+   `.env.local` and your deployment environment (see `.env.example`).
+3. Deploy the site to a public HTTPS URL. In Meta's WhatsApp webhook
+   configuration, set `https://<your-domain>/api/whatsapp`, enter the same
+   `WHATSAPP_VERIFY_TOKEN`, verify it, and subscribe to the `messages` field.
+   The route validates `X-Hub-Signature-256` using `WHATSAPP_APP_SECRET`.
 
 - **Conversation state** is stored per number in Supabase
   (`whatsapp_conversations`, `whatsapp_messages`); without Supabase it falls
@@ -155,10 +159,16 @@ verifies Meta's signature, dedupes retries and runs the conversation.
 - **Booking & quote:** the assistant replies with a summary, an estimated fare
   and **Confirm / Not yet** buttons. Confirming runs the same intake as the
   website forms (Supabase + emails).
-- **Pricing:** replies inside the 24-hour customer service window are free.
-  Business-initiated template messages (e.g. after a web booking or an EFT
-  confirmation) are billed per message by Meta - enable them by setting
-  `WHATSAPP_BOOKING_TEMPLATE` to an approved utility template.
+- **Pricing:** there is no fixed monthly Cloud API fee. Meta's pricing effective
+  October 1, 2026 includes 1,000 free service messages per business phone
+  number each month; additional delivered service messages and some templates
+  can be charged by category and recipient market. The 24-hour window permits
+  free-form replies but does not make every message free. Check Meta's current
+  [rate card](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing)
+  before launch.
+- **Templates:** leave the template variables unset until customers have
+  explicitly opted in. Booking, quote and contact templates use separate
+  environment variables because their required body parameters differ.
 
 ---
 
