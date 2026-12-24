@@ -19,6 +19,12 @@ export interface VehicleTierConfig {
   seats: string;
   /** Standard per-kilometre rate in ZAR. */
   baseRatePerKm: number;
+  /**
+   * Reduced marginal rate for kilometres beyond the long-distance threshold.
+   * When set, this replaces the empty-return fee for that tier because the
+   * lower per-km rate on the excess distance covers the return recovery.
+   */
+  longDistanceRatePerKm?: number;
   /** Minimum fare in ZAR. */
   minFare: number;
   /** Approximate distance covered by the minimum fare. */
@@ -36,6 +42,8 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     shortLabel: "Suzuki Dzire (1-4 pass)",
     seats: "1-4",
     baseRatePerKm: 12.5,
+    // First 100 km at R12.50; each extra km R9.20 keeps 399 km at R4,000.
+    longDistanceRatePerKm: 9.2,
     minFare: 400,
     minFareCoversKm: 32,
     charterPerHour: 400,
@@ -48,6 +56,8 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     shortLabel: "Haval H6 GT (Luxury)",
     seats: "1-4",
     baseRatePerKm: 15.5,
+    // First 100 km at R15.50; each extra km R11.50 keeps 399 km at R4,990.
+    longDistanceRatePerKm: 11.5,
     minFare: 650,
     minFareCoversKm: 42,
     charterPerHour: 400,
@@ -123,7 +133,9 @@ export function getCorridorFare(
  * - waits are billed per started 30-minute block after the allowance, with
  *   NO free allowance for wait-and-return jobs;
  * - wait-and-return is priced as a round trip (return leg charged, 10% off
- *   the return leg) plus waiting, so it can never dodge the empty-return fee;
+ *   the return leg) plus waiting, with no free waiting allowance;
+ * - custom trips over 100 km use a reduced long-distance marginal rate on
+ *   the extra kilometres, replacing the old empty-return cliff;
  * - time surcharges never compound - only the single highest applies.
  */
 export const PRICING_CONFIG = {
@@ -133,9 +145,13 @@ export const PRICING_CONFIG = {
   freeHubRadiusKm: 20,
   /** Out-of-zone approach fee per km beyond the free radius. */
   outOfZoneRatePerKm: 6.5,
-  /** One-way trips beyond this distance trigger an empty-return fee. */
+  /**
+   * Standard rates apply for the first 100 km; tiers with a
+   * longDistanceRatePerKm use that reduced marginal rate beyond this point.
+   * Quote-only tiers without a long-distance rate use the empty-return fee.
+   */
   longDistanceThresholdKm: 100,
-  /** Empty-return fee as a fraction of the vehicle's per-km rate. */
+  /** Empty-return fee for tiers without a long-distance rate (group shuttle). */
   emptyReturnMultiplier: 0.5,
   /** Waiting is billed at R200/hour in started 30-minute blocks (R100). */
   waitingRatePerHour: 200,

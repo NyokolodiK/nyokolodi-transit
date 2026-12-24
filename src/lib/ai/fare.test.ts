@@ -113,7 +113,7 @@ test("normalizeVehicleId maps fleet names to their vehicle tier IDs", () => {
   assert.equal(normalizeVehicleId(undefined), "suzuki_dzire");
 });
 
-test("estimateDirectiveFare prices long one-way custom trips with the H6 GT rate and empty return", () => {
+test("estimateDirectiveFare applies long-distance H6 GT rates beyond 100 km", () => {
   const estimate = estimateDirectiveFare({
     kind: "booking",
     service: "Intercity Transfer",
@@ -124,7 +124,7 @@ test("estimateDirectiveFare prices long one-way custom trips with the H6 GT rate
   });
 
   assert.ok(estimate);
-  assert.equal(estimate?.total, 3740);
+  assert.equal(estimate?.total, 2250);
   assert.equal(estimate?.explanation, "161 km trip");
   assert.doesNotMatch(estimate?.explanation ?? "", /intercity fee|empty return/i);
 });

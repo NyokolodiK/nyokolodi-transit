@@ -81,8 +81,12 @@ engine.
 
 - **Out-of-area pickups:** the first 20 km from the Centurion hub is free;
   further approach distance is R6.50/km (including inbound airport pickups).
-- **Long one-way trips:** over 100 km without a booked return or return load
-  carries a 50% empty-return fee based on trip distance.
+- **Long-distance custom trips:** standard rates apply for the first 100 km;
+  additional kilometres use reduced long-distance rates — Suzuki Dzire
+  R9.20/km and Haval H6 GT R11.50/km. One-way 399 km totals about R4,000 for a
+  Dzire and R4,990 for an H6 GT. This replaces the old empty-return cliff for
+  bookable vehicles; the quote-only group shuttle keeps an empty-return fee
+  over 100 km.
 - **Return trips:** 10% off the return leg only, never below the vehicle's
   minimum fare.
 - **Wait-and-return:** genuine waits of 2 hours or more are billed as a return

@@ -109,6 +109,7 @@ export function buildSystemPrompt(): string {
     "FLEET & PRICING",
     fleetFacts(),
     `- Transfers are charged per kilometre and use the greater of the distance charge or the minimum fare for the vehicle.`,
+    `- Custom trips over 100 km use reduced long-distance rates for the kilometres beyond 100 km.`,
     `- Listed route fares are all-in estimates for the door-to-door journey. Airport transfers between Centurion and OR Tambo or Lanseria are fixed fares that include tolls.`,
     `- Fixed airport fares apply from the Centurion hub; pickups outside the 20 km hub radius include an out-of-area pickup fee.`,
     `- A ${PRICING_CONFIG.afterHoursPercent}% after-hours surcharge applies to pickups between ${String(
@@ -139,6 +140,6 @@ export function buildSystemPrompt(): string {
       VEHICLE_TIERS.suzuki_dzire.baseRatePerKm
     )}/km with a ${formatZAR(
       VEHICLE_TIERS.suzuki_dzire.minFare
-    )} minimum and offer an exact quote through the booking form or WhatsApp.`,
+    )} minimum (reduced long-distance rates beyond 100 km) and offer an exact quote through the booking form or WhatsApp.`,
   ].join("\n");
 }
