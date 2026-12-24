@@ -57,6 +57,8 @@ export interface QuoteBreakdown {
   baseFare: number;
   positioningFee: number;
   emptyReturnFee: number;
+  /** True when the reduced long-distance rate applied to extra kilometres. */
+  longDistanceApplied: boolean;
   waitingFee: number;
   tolls: number;
   returnDiscount: number;
@@ -141,17 +143,28 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
     corridorFare !== null ? (input.corridor as CorridorId) : null;
 
   // Only a genuine wait-and-return (at least 2 hours) is treated as a
-  // return trip; shorter waits cannot be used to dodge the empty-return fee.
+  // return trip; shorter waits are not billed as wait-and-return jobs.
   const isWaitAndReturn = waitAndReturnHours >= 2;
   const returnsWithDriver = isRoundTrip || isWaitAndReturn;
 
-  const customLegFare = Math.max(
-    tier.minFare,
-    tripDistanceKm * tier.baseRatePerKm
-  );
+  // Custom trips start at the standard per-km rate. Beyond the 100 km
+  // threshold, bookable tiers continue at a reduced long-distance marginal
+  // rate, so pricing stays continuous and distance-based (no 100 km cliff).
+  const thresholdKm = PRICING_CONFIG.longDistanceThresholdKm;
+  const longDistanceApplied =
+    corridorFare === null &&
+    tier.longDistanceRatePerKm !== undefined &&
+    tripDistanceKm > thresholdKm;
+  const customLegFare = longDistanceApplied
+    ? thresholdKm * tier.baseRatePerKm +
+      (tripDistanceKm - thresholdKm) * tier.longDistanceRatePerKm!
+    : Math.max(tier.minFare, tripDistanceKm * tier.baseRatePerKm);
   const legFare = roundMoney(corridorFare ?? customLegFare);
   const baseFare = roundMoney(legFare * (returnsWithDriver ? 2 : 1));
-  const minimumApplied = corridorFare === null && customLegFare > tripDistanceKm * tier.baseRatePerKm;
+  const minimumApplied =
+    corridorFare === null &&
+    !longDistanceApplied &&
+    customLegFare > tripDistanceKm * tier.baseRatePerKm;
   // The return leg keeps the vehicle's minimum fare as a floor.
   const returnDiscount = returnsWithDriver
     ? roundMoney(
@@ -172,13 +185,15 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
       PRICING_CONFIG.outOfZoneRatePerKm
   );
 
-  // Long one-way trips cover the empty drive back unless a return leg or
-  // return load is already booked.
+  // For bookable tiers the reduced long-distance rate already covers return
+  // recovery. Quote-only tiers without that rate (group shuttle) keep the
+  // one-way empty-return recovery unless a return leg or return load exists.
   const emptyReturnFee =
     corridor ||
     returnsWithDriver ||
     hasReturnLoad ||
-    tripDistanceKm <= PRICING_CONFIG.longDistanceThresholdKm
+    longDistanceApplied ||
+    tripDistanceKm <= thresholdKm
       ? 0
       : roundMoney(
           tripDistanceKm *
@@ -277,6 +292,7 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
     baseFare,
     positioningFee,
     emptyReturnFee,
+    longDistanceApplied,
     waitingFee,
     tolls,
     returnDiscount,
@@ -368,8 +384,15 @@ export function formatInternalBreakdown(quote: QuoteBreakdown): string {
   const lines = [
     `Base fare: ${formatZAR(quote.baseFare)}`,
     `Out-of-zone approach: ${formatZAR(quote.positioningFee)}`,
-    `One-way empty return: ${formatZAR(quote.emptyReturnFee)}`,
   ];
+  if (quote.longDistanceApplied) {
+    lines.push(
+      `Long-distance rate: applied beyond ${PRICING_CONFIG.longDistanceThresholdKm} km`
+    );
+  }
+  if (quote.emptyReturnFee > 0) {
+    lines.push(`One-way empty return: ${formatZAR(quote.emptyReturnFee)}`);
+  }
   if (quote.returnDiscount > 0) {
     lines.push(`Return-trip discount: -${formatZAR(quote.returnDiscount)}`);
   }

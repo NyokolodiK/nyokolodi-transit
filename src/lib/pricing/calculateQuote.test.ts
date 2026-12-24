@@ -25,9 +25,11 @@ function quote(overrides: Partial<QuoteInput> = {}) {
 
 test("vehicle tiers expose the configured rates, minimums and charter rates", () => {
   assert.equal(VEHICLE_TIERS.suzuki_dzire.baseRatePerKm, 12.5);
+  assert.equal(VEHICLE_TIERS.suzuki_dzire.longDistanceRatePerKm, 9.2);
   assert.equal(VEHICLE_TIERS.suzuki_dzire.minFare, 400);
   assert.equal(VEHICLE_TIERS.suzuki_dzire.minFareCoversKm, 32);
   assert.equal(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm, 15.5);
+  assert.equal(VEHICLE_TIERS.haval_h6_gt.longDistanceRatePerKm, 11.5);
   assert.equal(VEHICLE_TIERS.haval_h6_gt.minFare, 650);
   assert.equal(VEHICLE_TIERS.haval_h6_gt.minFareCoversKm, 42);
   assert.equal(VEHICLE_TIERS.group_shuttle.baseRatePerKm, 16);
@@ -145,38 +147,65 @@ test("out-of-zone pickups are charged only beyond the 20 km hub radius", () => {
   assert.equal(inbound.roundingAdjustment, 3.5);
 });
 
-test("long one-way trips include a 50% empty-return fee beyond 100 km", () => {
+test("long-distance rates apply beyond 100 km and stay continuous", () => {
   const atThreshold = quote({ tripDistanceKm: 100 });
+  assert.equal(atThreshold.baseFare, 1250);
+  assert.equal(atThreshold.longDistanceApplied, false);
   assert.equal(atThreshold.emptyReturnFee, 0);
   assert.equal(atThreshold.totalRoundedZar, 1250);
 
-  const overThreshold = quote({ tripDistanceKm: 120 });
-  assert.equal(overThreshold.baseFare, 1500);
-  assert.equal(overThreshold.emptyReturnFee, 750);
-  assert.equal(overThreshold.subtotal, 2250);
-  assert.equal(overThreshold.totalRoundedZar, 2250);
+  const justOverThreshold = quote({ tripDistanceKm: 101 });
+  assert.equal(justOverThreshold.longDistanceApplied, true);
+  assert.equal(justOverThreshold.baseFare, 1259.2);
+  assert.equal(justOverThreshold.totalRoundedZar, 1260);
+
+  const dzire120 = quote({ tripDistanceKm: 120 });
+  assert.equal(dzire120.baseFare, 1434);
+  assert.equal(dzire120.emptyReturnFee, 0);
+  assert.equal(dzire120.totalRoundedZar, 1430);
 
   const dzire200 = quote({ tripDistanceKm: 200 });
-  assert.equal(dzire200.baseFare, 2500);
-  assert.equal(dzire200.emptyReturnFee, 1250);
-  assert.equal(dzire200.totalRoundedZar, 3750);
+  assert.equal(dzire200.baseFare, 2170);
+  assert.equal(dzire200.emptyReturnFee, 0);
+  assert.equal(dzire200.totalRoundedZar, 2170);
 
   const dzire200WithTolls = quote({ tripDistanceKm: 200, tollsZar: 150 });
   assert.equal(dzire200WithTolls.tolls, 150);
-  assert.equal(dzire200WithTolls.subtotal, 3900);
-  assert.equal(dzire200WithTolls.totalRoundedZar, 3900);
+  assert.equal(dzire200WithTolls.subtotal, 2320);
+  assert.equal(dzire200WithTolls.totalRoundedZar, 2320);
 
   const h6200 = quote({ vehicle: "haval_h6_gt", tripDistanceKm: 200 });
-  assert.equal(h6200.baseFare, 3100);
-  assert.equal(h6200.emptyReturnFee, 1550);
-  assert.equal(h6200.totalRoundedZar, 4650);
+  assert.equal(h6200.baseFare, 2700);
+  assert.equal(h6200.emptyReturnFee, 0);
+  assert.equal(h6200.totalRoundedZar, 2700);
 
+  const dzire399 = quote({ tripDistanceKm: 399 });
+  assert.equal(dzire399.longDistanceApplied, true);
+  assert.equal(dzire399.baseFare, 4000.8);
+  assert.equal(dzire399.emptyReturnFee, 0);
+  assert.equal(dzire399.totalRoundedZar, 4000);
+
+  const h6399 = quote({ vehicle: "haval_h6_gt", tripDistanceKm: 399 });
+  assert.equal(h6399.longDistanceApplied, true);
+  assert.equal(h6399.baseFare, 4988.5);
+  assert.equal(h6399.totalRoundedZar, 4990);
+
+  const dzire399WithTolls = quote({ tripDistanceKm: 399, tollsZar: 150 });
+  assert.equal(dzire399WithTolls.subtotal, 4150.8);
+  assert.equal(dzire399WithTolls.totalRoundedZar, 4150);
+
+  const dzire500 = quote({ tripDistanceKm: 500 });
+  assert.equal(dzire500.baseFare, 4930);
+  assert.equal(dzire500.totalRoundedZar, 4930);
+
+  // Group shuttle is quote-only and keeps empty-return recovery beyond 100 km.
   const group200 = quote({ vehicle: "group_shuttle", tripDistanceKm: 200 });
   assert.equal(group200.baseFare, 3200);
+  assert.equal(group200.longDistanceApplied, false);
   assert.equal(group200.emptyReturnFee, 1600);
   assert.equal(group200.totalRoundedZar, 4800);
 
-  // No empty return on corridors, round trips or trips with a return load.
+  // Corridors and return loads do not carry an empty-return fee.
   assert.equal(
     quote({
       corridor: "centurion_or_tambo",
@@ -184,8 +213,10 @@ test("long one-way trips include a 50% empty-return fee beyond 100 km", () => {
     }).emptyReturnFee,
     0
   );
-  assert.equal(quote({ tripDistanceKm: 120, isRoundTrip: true }).emptyReturnFee, 0);
-  assert.equal(quote({ tripDistanceKm: 120, hasReturnLoad: true }).emptyReturnFee, 0);
+  assert.equal(
+    quote({ tripDistanceKm: 200, hasReturnLoad: true }).baseFare,
+    2170
+  );
 });
 
 test("return trips discount only the return leg and respect the minimum fare", () => {
@@ -229,16 +260,25 @@ test("return trips discount only the return leg and respect the minimum fare", (
   assert.equal(h6JustOverMinimum.baseFare, 1302);
   assert.equal(h6JustOverMinimum.returnDiscount, 1);
   assert.equal(h6JustOverMinimum.totalRoundedZar, 1300);
+
+  const longHaulRoundTrip = quote({
+    tripDistanceKm: 399,
+    isRoundTrip: true,
+  });
+  assert.equal(longHaulRoundTrip.baseFare, 8001.6);
+  assert.equal(longHaulRoundTrip.returnDiscount, 400.08);
+  assert.equal(longHaulRoundTrip.subtotal, 7601.52);
+  assert.equal(longHaulRoundTrip.totalRoundedZar, 7600);
 });
 
 test("wait-and-return is only recognised from 2 hours and bills waiting from minute one", () => {
   const genuine = quote({ tripDistanceKm: 120, waitAndReturnHours: 2 });
-  assert.equal(genuine.baseFare, 3000);
-  assert.equal(genuine.returnDiscount, 150);
+  assert.equal(genuine.baseFare, 2868);
+  assert.equal(genuine.returnDiscount, 143.4);
   assert.equal(genuine.emptyReturnFee, 0);
   assert.equal(genuine.waitingFee, 400); // 120 min = four 30-min blocks
-  assert.equal(genuine.subtotal, 3250);
-  assert.equal(genuine.totalRoundedZar, 3250);
+  assert.equal(genuine.subtotal, 3124.6);
+  assert.equal(genuine.totalRoundedZar, 3120);
 
   const genuineWithExtraWait = quote({
     tripDistanceKm: 120,
@@ -246,20 +286,40 @@ test("wait-and-return is only recognised from 2 hours and bills waiting from min
     waitingMinutes: 30,
   });
   assert.equal(genuineWithExtraWait.waitingFee, 500);
-  assert.equal(genuineWithExtraWait.totalRoundedZar, 3350);
+  assert.equal(genuineWithExtraWait.totalRoundedZar, 3220);
 
-  // Short waits cannot be used to dodge the empty-return fee.
+  // Short waits are treated as one-way trips, not wait-and-return jobs.
   for (const wait of [0.5, 1.5]) {
     const shortWait = quote({
       tripDistanceKm: 120,
       waitAndReturnHours: wait,
     });
-    assert.equal(shortWait.baseFare, 1500);
+    assert.equal(shortWait.baseFare, 1434);
     assert.equal(shortWait.returnDiscount, 0);
-    assert.equal(shortWait.emptyReturnFee, 750);
     assert.equal(shortWait.waitingFee, 0);
-    assert.equal(shortWait.totalRoundedZar, 2250);
+    assert.equal(shortWait.totalRoundedZar, 1430);
   }
+
+  // For quote-only group shuttles, a short wait cannot dodge the empty-return fee.
+  const groupShortWait = quote({
+    vehicle: "group_shuttle",
+    tripDistanceKm: 120,
+    waitAndReturnHours: 0.5,
+  });
+  assert.equal(groupShortWait.baseFare, 1920);
+  assert.equal(groupShortWait.emptyReturnFee, 960);
+  assert.equal(groupShortWait.totalRoundedZar, 2880);
+
+  const groupGenuine = quote({
+    vehicle: "group_shuttle",
+    tripDistanceKm: 120,
+    waitAndReturnHours: 2,
+  });
+  assert.equal(groupGenuine.baseFare, 3840);
+  assert.equal(groupGenuine.returnDiscount, 192);
+  assert.equal(groupGenuine.emptyReturnFee, 0);
+  assert.equal(groupGenuine.waitingFee, 400);
+  assert.equal(groupGenuine.totalRoundedZar, 4050);
 });
 
 test("waiting is billed per started 30-minute block after the free allowance", () => {
@@ -531,8 +591,15 @@ test("customer explanation stays plain while internal breakdown shows components
 
   const breakdown = formatInternalBreakdown(longOneWay);
   assert.match(breakdown, /Base fare:/);
-  assert.match(breakdown, /One-way empty return:/);
-  assert.match(breakdown, /Total: R 3 750/);
+  assert.match(breakdown, /Long-distance rate: applied beyond 100 km/);
+  assert.doesNotMatch(breakdown, /One-way empty return:/);
+  assert.match(breakdown, /Total: R 2 170/);
+
+  const groupBreakdown = formatInternalBreakdown(
+    quote({ vehicle: "group_shuttle", tripDistanceKm: 200 })
+  );
+  assert.match(groupBreakdown, /One-way empty return: R 1 600/);
+  assert.match(groupBreakdown, /Total: R 4 800/);
 });
 
 test("charter pricing bills the greater of the minimum hours or rounded-up hours", () => {
