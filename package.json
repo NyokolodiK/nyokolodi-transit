@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx --test src/lib/*.test.ts src/lib/ai/*.test.ts",
+    "test": "tsx --test src/lib/*.test.ts src/lib/ai/*.test.ts src/lib/pricing/*.test.ts",
     "generate:routes": "tsx scripts/generate-route-content.ts"
   },
   "dependencies": {
