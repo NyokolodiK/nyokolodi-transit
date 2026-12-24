@@ -8,8 +8,8 @@ import { QuoteSummary } from "@/lib/quote";
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
-} from "@/lib/rates";
-import type { VehicleId } from "@/lib/rates";
+  type VehicleTierId,
+} from "@/lib/pricing";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 import Button from "@/components/ui/Button";
 import Alert from "@/components/ui/Alert";
@@ -24,7 +24,7 @@ interface QuoteFormValues {
   phone: string;
   email: string;
   serviceType: string;
-  vehicleType: VehicleId;
+  vehicleType: VehicleTierId;
   estimatedVehicles: string;
   notes: string;
 }

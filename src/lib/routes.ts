@@ -1,9 +1,9 @@
 import {
-  VehicleId,
-  calculateTransferFare,
+  calculateQuote,
   formatZAR,
-  POSITIONING_DISCOUNT_PERCENT,
-} from "./rates";
+  type CorridorId,
+  type VehicleTierId,
+} from "./pricing";
 
 export type LocationType = "airport" | "city" | "suburb" | "resort";
 
@@ -245,25 +245,48 @@ export interface RouteInfo {
   travelMinutes: number;
   isAirport: boolean;
   serviceType: string;
+  /** Fixed Centurion airport corridor, when the route qualifies. */
+  corridor: CorridorId | null;
   sedan: { total: number; display: string };
   h6gt: { total: number; display: string };
   minibus: { total: number; display: string };
   related: string[];
 }
 
+/** Neutral weekday daytime used for advertised route prices. */
+const ROUTE_FARE_REFERENCE_DATETIME = "2025-03-03T12:00:00+02:00";
+
+export function resolveAirportCorridor(
+  originId: string,
+  destinationId: string
+): CorridorId | null {
+  const endpoints = new Set([originId, destinationId]);
+  if (endpoints.has("centurion") && endpoints.has("or-tambo-airport")) {
+    return "centurion_or_tambo";
+  }
+  if (endpoints.has("centurion") && endpoints.has("lanseria-airport")) {
+    return "centurion_lanseria";
+  }
+  return null;
+}
+
 function buildFare(
   distanceKm: number,
   deadheadDistanceKm: number,
-  vehicle: VehicleId,
-  intercity: boolean
+  vehicle: VehicleTierId,
+  corridor: CorridorId | null
 ) {
-  const fare = calculateTransferFare({
-    distanceKm: distanceKm + deadheadDistanceKm,
-    deadheadDistanceKm,
+  const quote = calculateQuote({
     vehicle,
-    intercity,
+    corridor,
+    tripDistanceKm: distanceKm,
+    approachDistanceKm: deadheadDistanceKm,
+    pickupDateTime: ROUTE_FARE_REFERENCE_DATETIME,
   });
-  return { total: fare.total, display: formatZAR(fare.total) };
+  return {
+    total: quote.totalRoundedZar,
+    display: formatZAR(quote.totalRoundedZar),
+  };
 }
 
 function resolveServiceType(origin: Location, destination: Location): string {
@@ -279,7 +302,7 @@ function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
   const deadheadDistanceKm =
     origin.id === "centurion" ? 0 : routeDistanceKm("centurion", origin.id);
   const chargeableDistanceKm = distanceKm + deadheadDistanceKm;
-  const intercity = origin.region !== destination.region;
+  const corridor = resolveAirportCorridor(origin.id, destination.id);
   return {
     slug: routeSlug(origin.id, destination.id),
     origin,
@@ -290,9 +313,10 @@ function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
     travelMinutes: estimateTravelMinutes(distanceKm),
     isAirport: origin.type === "airport" || destination.type === "airport",
     serviceType: resolveServiceType(origin, destination),
-    sedan: buildFare(distanceKm, deadheadDistanceKm, "sedan", intercity),
-    h6gt: buildFare(distanceKm, deadheadDistanceKm, "h6-gt", intercity),
-    minibus: buildFare(distanceKm, deadheadDistanceKm, "minibus", intercity),
+    corridor,
+    sedan: buildFare(distanceKm, deadheadDistanceKm, "suzuki_dzire", corridor),
+    h6gt: buildFare(distanceKm, deadheadDistanceKm, "haval_h6_gt", corridor),
+    minibus: buildFare(distanceKm, deadheadDistanceKm, "group_shuttle", corridor),
     related: [],
   };
 }
@@ -404,19 +428,11 @@ export interface RouteFaq {
 }
 
 export function buildFaqs(route: RouteInfo): RouteFaq[] {
-  const {
-    origin,
-    destination,
-    distanceKm,
-    deadheadDistanceKm,
-    chargeableDistanceKm,
-    travelMinutes,
-    sedan,
-  } = route;
+  const { origin, destination, distanceKm, travelMinutes, sedan } = route;
   const faqs: RouteFaq[] = [
     {
       question: `How much does a shuttle from ${origin.name} to ${destination.name} cost?`,
-      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The fare includes an estimated ${deadheadDistanceKm} km drive from our Centurion base to the pickup, discounted by ${POSITIONING_DISCOUNT_PERCENT}% per km. The exact fare is confirmed on booking.`,
+      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The exact fare is confirmed on booking.`,
     },
     {
       question: `How long does the drive from ${origin.name} to ${destination.name} take?`,
@@ -424,11 +440,11 @@ export function buildFaqs(route: RouteInfo): RouteFaq[] {
     },
     {
       question: `Do you operate 24/7 between ${origin.name} and ${destination.name}?`,
-      answer: `Yes. Nyokolodi Transit operates 24 hours a day, 7 days a week. Pickups between 22:00 and 05:59 carry a 15% after-hours surcharge, shown clearly before you confirm.`,
+      answer: `Yes. Nyokolodi Transit operates 24 hours a day, 7 days a week. Pickups between 20:00 and 05:30 carry a 15% after-hours surcharge. Public holidays add 25% and peak festive dates (25-26 December and 1 January) 35%; only the highest single surcharge applies. Surcharges are shown clearly before you confirm.`,
     },
     {
       question: `Can I book a return trip or a full-day charter?`,
-      answer: `Absolutely. You can book a return transfer or a day charter billed per hour - R400/hour for the sedan and R500/hour for the group shuttle, with a 2-hour minimum.`,
+      answer: `Absolutely. You can book a return transfer (10% off the return leg) or a day charter billed per hour - R400/hour for the sedan and Haval H6 GT, or R500/hour for the group shuttle, with a 2-hour minimum.`,
     },
   ];
 

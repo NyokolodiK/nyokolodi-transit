@@ -14,7 +14,12 @@ export interface BookingNotification {
   passengers: number;
   luggage: number;
   vehicle: string;
+  /** Total chargeable distance (trip + approach) for internal records. */
   distanceKm?: number;
+  tripDistanceKm?: number;
+  approachDistanceKm?: number;
+  /** Detailed internal pricing breakdown for dispatch only. */
+  breakdown?: string;
   hours?: number;
   fare: string;
   paymentMethod?: PaymentMethod;

@@ -1,7 +1,6 @@
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
 import { buildConfirmUrl } from "@/lib/confirm-booking";
-import { POSITIONING_DISCOUNT_PERCENT } from "@/lib/rates";
 import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
@@ -20,9 +19,16 @@ export default function BookingNotificationEmail(data: BookingNotification) {
   const distanceLabel =
     typeof data.hours === "number"
       ? `${data.hours} hour charter`
-      : typeof data.distanceKm === "number"
-        ? `${data.distanceKm} km (includes Centurion positioning at ${POSITIONING_DISCOUNT_PERCENT}% off)`
-        : undefined;
+      : typeof data.tripDistanceKm === "number" && data.tripDistanceKm > 0
+        ? `${data.tripDistanceKm} km trip${
+            typeof data.approachDistanceKm === "number" &&
+            data.approachDistanceKm > 0
+              ? ` + ${data.approachDistanceKm} km approach from Centurion`
+              : ""
+          }`
+        : typeof data.distanceKm === "number"
+          ? `${data.distanceKm} km`
+          : undefined;
 
   const customerWhatsApp = `https://wa.me/${toWhatsAppNumber(data.phone)}`;
   const paymentMethod = normalizePaymentMethod(data.paymentMethod);
@@ -54,6 +60,13 @@ export default function BookingNotificationEmail(data: BookingNotification) {
         ]}
         footer={{ label: "Estimated Fare", value: data.fare }}
       />
+
+      {data.breakdown && (
+        <>
+          <Text style={sectionLabel}>Internal pricing breakdown</Text>
+          <Text style={breakdownText}>{data.breakdown}</Text>
+        </>
+      )}
 
       <Text style={sectionLabel}>Customer contact</Text>
       <DetailsCard
@@ -102,5 +115,17 @@ const sectionLabel: React.CSSProperties = {
   fontWeight: 700,
   letterSpacing: "0.08em",
   textTransform: "uppercase",
+  fontFamily: FONT_STACK,
+};
+
+const breakdownText: React.CSSProperties = {
+  margin: "0 0 22px",
+  padding: "14px 16px",
+  backgroundColor: COLORS.footerBg,
+  borderRadius: "10px",
+  color: COLORS.brandDark,
+  fontSize: "12.5px",
+  lineHeight: "1.6",
+  whiteSpace: "pre-line",
   fontFamily: FONT_STACK,
 };

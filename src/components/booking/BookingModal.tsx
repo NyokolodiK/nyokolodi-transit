@@ -5,7 +5,7 @@ import { Calendar } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import ModalHeader from "@/components/ui/ModalHeader";
 import { BookingSummary } from "@/lib/booking";
-import { DEFAULT_VEHICLE, VehicleId } from "@/lib/rates";
+import { DEFAULT_VEHICLE, type VehicleTierId } from "@/lib/pricing";
 import BookingForm from "./BookingForm";
 import BookingConfirmation from "./BookingConfirmation";
 
@@ -15,7 +15,7 @@ interface BookingModalProps {
   initialPickup?: string;
   initialDropoff?: string;
   initialService?: string;
-  initialVehicle?: VehicleId;
+  initialVehicle?: VehicleTierId;
 }
 
 export default function BookingModal({ isOpen, onClose, ...initial }: BookingModalProps) {

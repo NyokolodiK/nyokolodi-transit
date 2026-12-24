@@ -12,7 +12,7 @@ import { estimateDirectiveFare, type FareEstimate } from "@/lib/ai/fare";
 import { directiveToPayload, makeReference } from "@/lib/ai/payload";
 import type { ChatDirective } from "@/lib/ai/protocol";
 
-const ASSISTANT_NAME = "Sibo";
+const ASSISTANT_NAME = "Nyoks";
 
 const GREETING = `Hi! I'm ${ASSISTANT_NAME}, the ${SITE.name} assistant. I can help with services, routes, prices and bookings. How can I help you today?`;
 
@@ -53,13 +53,7 @@ function summaryRows(
   push("Drop-off", directive.dropoff);
   push("Date", directive.date);
   push("Time", directive.time);
-  if (estimate) {
-    push(
-      "Chargeable distance",
-      estimate.distanceKm ? `${estimate.distanceKm} km` : undefined
-    );
-    push("Est. fare", estimate.display);
-  }
+  if (estimate) push("Est. fare", estimate.display);
   push("Passengers", directive.passengers);
   push("Luggage", directive.luggage);
   push("Payment", formatPaymentMethod(directive.paymentMethod));

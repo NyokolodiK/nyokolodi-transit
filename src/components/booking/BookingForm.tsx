@@ -14,7 +14,6 @@ import {
   Route,
 } from "lucide-react";
 import { fetchDrivingDistance } from "@/lib/api/distance";
-import { ApiError } from "@/lib/api/http";
 import {
   DEFAULT_PAYMENT_METHOD,
   PAYMENT_LABELS,
@@ -23,12 +22,10 @@ import {
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
-  INTERCITY_SURCHARGE,
-  POSITIONING_DISCOUNT_PERCENT,
-  VehicleId,
-  formatZAR,
+  type VehicleTierId,
   isVehicleAvailable,
-} from "@/lib/rates";
+} from "@/lib/pricing";
+import { findRouteForTrip } from "@/lib/routes";
 import {
   BookingSummary,
   SERVICE_LABELS,
@@ -55,6 +52,7 @@ export interface BookingFormValues {
   service: string;
   pickup: string;
   dropoff: string;
+  /** Internal: our drive from base to pickup. Never shown as an input. */
   deadheadDistanceKm: string;
   distanceKm: string;
   charterHours: string;
@@ -62,7 +60,7 @@ export interface BookingFormValues {
   pickupTime: string;
   passengers: string;
   luggage: string;
-  vehicle: VehicleId;
+  vehicle: VehicleTierId;
   name: string;
   phone: string;
   email: string;
@@ -74,7 +72,7 @@ interface BookingFormProps {
   initialService: string;
   initialPickup: string;
   initialDropoff: string;
-  initialVehicle: VehicleId;
+  initialVehicle: VehicleTierId;
   onSuccess: (summary: BookingSummary) => void;
 }
 
@@ -84,7 +82,7 @@ interface DistanceEndpoint {
 }
 
 const MINIBUS_AVAILABLE = AVAILABLE_VEHICLES.some(
-  (vehicle) => vehicle.id === "minibus"
+  (vehicle) => vehicle.id === "group_shuttle"
 );
 
 const PASSENGER_OPTIONS = MINIBUS_AVAILABLE
@@ -95,13 +93,14 @@ function createDefaultValues(
   service: string,
   pickup: string,
   dropoff: string,
-  vehicle: VehicleId
+  vehicle: VehicleTierId
 ): BookingFormValues {
+  const presetRoute = findRouteForTrip(pickup, dropoff);
   return {
     service: normalizeService(service || "airport"),
     pickup: pickup || "",
     dropoff: dropoff || "",
-    deadheadDistanceKm: "",
+    deadheadDistanceKm: String(presetRoute?.deadheadDistanceKm ?? 0),
     distanceKm: "",
     charterHours: "4",
     pickupDate: "",
@@ -153,11 +152,26 @@ export default function BookingForm({
   const pickupPlaceIdRef = useRef<string | undefined>(undefined);
   const dropoffPlaceIdRef = useRef<string | undefined>(undefined);
 
+  // Positioning (our drive from base to pickup) is always calculated
+  // internally and never asked of the customer.
+  const applyRoutePositioning = useCallback(
+    (pickup: string, dropoff: string) => {
+      const route = findRouteForTrip(pickup, dropoff);
+      setValue("deadheadDistanceKm", String(route?.deadheadDistanceKm ?? 0), {
+        shouldDirty: true,
+      });
+    },
+    [setValue]
+  );
+
   const lookupDistance = useCallback(
     async (origin: DistanceEndpoint, destination: DistanceEndpoint) => {
       const from = origin.address.trim();
       const to = destination.address.trim();
-      if (!from || !to) return;
+      if (!from || !to) {
+        applyRoutePositioning(from, to);
+        return;
+      }
 
       setDistanceStatus("loading");
       setDistanceNote("");
@@ -195,8 +209,19 @@ export default function BookingForm({
         ]);
 
         if (deadheadDistanceKm === null || tripDistanceKm === null) {
-          // Distance service not configured - keep manual entry, no error.
+          // Distance service not configured - fall back to known route data
+          // and let the customer enter an approximate trip distance.
+          applyRoutePositioning(from, to);
           setDistanceStatus("idle");
+          return;
+        }
+
+        if (tripDistanceKm < 1) {
+          applyRoutePositioning(from, to);
+          setDistanceStatus("error");
+          setDistanceNote(
+            "Pickup and drop-off look like the same place. Please check your addresses."
+          );
           return;
         }
 
@@ -209,28 +234,20 @@ export default function BookingForm({
           shouldDirty: true,
         });
         setDistanceStatus("auto");
-        setDistanceNote(
-          `${deadheadDistanceKm} km from Centurion to pickup (${POSITIONING_DISCOUNT_PERCENT}% off) + ${tripDistanceKm} km trip.`
-        );
-      } catch (err) {
+      } catch {
+        applyRoutePositioning(from, to);
         setDistanceStatus("error");
         setDistanceNote(
-          err instanceof ApiError
-            ? err.message
-            : "Couldn't reach the distance service. Enter the distance manually."
+          "We couldn't calculate the distance automatically. Enter your approximate trip distance and we'll confirm the fare."
         );
       }
     },
-    [queryClient, setValue]
+    [applyRoutePositioning, queryClient, setValue]
   );
 
   const distanceField = register("distanceKm", {
     required: "Trip distance is required",
     min: { value: 1, message: "Enter at least 1 km" },
-  });
-  const deadheadDistanceField = register("deadheadDistanceKm", {
-    required: "Centurion-to-pickup distance is required (enter 0 if pickup is in Centurion)",
-    min: { value: 0, message: "Enter 0 km or more" },
   });
 
   const fare = resolveFare({
@@ -241,6 +258,7 @@ export default function BookingForm({
     deadheadDistanceKm: values.deadheadDistanceKm,
     distanceKm: values.distanceKm,
     charterHours: values.charterHours,
+    pickupDate: values.pickupDate,
     pickupTime: values.pickupTime,
   });
 
@@ -249,22 +267,29 @@ export default function BookingForm({
   useEffect(() => {
     const currentVehicle = getValues("vehicle");
     if (Number(passengers) > 4) {
-      const vehicle: VehicleId = "minibus";
+      const vehicle: VehicleTierId = "group_shuttle";
       setValue(
         "vehicle",
         isVehicleAvailable(vehicle) ? vehicle : DEFAULT_VEHICLE
       );
-    } else if (currentVehicle === "minibus") {
+    } else if (currentVehicle === "group_shuttle") {
       setValue("vehicle", DEFAULT_VEHICLE);
     }
   }, [passengers, getValues, setValue]);
 
   const triggerDistanceLookup = useCallback(() => {
+    const pickup = getValues("pickup").trim();
+    const dropoff = getValues("dropoff").trim();
+    if (!pickup || !dropoff) {
+      applyRoutePositioning(pickup, dropoff);
+      setDistanceStatus("idle");
+      return;
+    }
     void lookupDistance(
-      { address: getValues("pickup"), placeId: pickupPlaceIdRef.current },
-      { address: getValues("dropoff"), placeId: dropoffPlaceIdRef.current }
+      { address: pickup, placeId: pickupPlaceIdRef.current },
+      { address: dropoff, placeId: dropoffPlaceIdRef.current }
     );
-  }, [lookupDistance, getValues]);
+  }, [applyRoutePositioning, getValues, lookupDistance]);
 
   const onSubmit = async (data: BookingFormValues) => {
     const reference = `NYO-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -286,6 +311,9 @@ export default function BookingForm({
       luggage: Number(data.luggage),
       vehicle: fare.vehicleRate.label,
       distanceKm,
+      tripDistanceKm: fare.isCharter ? undefined : fare.tripDistanceKm,
+      approachDistanceKm: fare.isCharter ? undefined : fare.approachDistanceKm,
+      breakdown: fare.breakdown,
       hours,
       fare: fare.display,
       paymentMethod: data.paymentMethod,
@@ -314,14 +342,9 @@ export default function BookingForm({
 
   const distanceHint =
     distanceStatus === "loading"
-      ? "Calculating distance..."
-      : distanceStatus === "auto" || distanceStatus === "error"
-        ? distanceNote
-        : `Fare is ${formatZAR(fare.vehicleRate.ratePerKm)}/km (minimum ${formatZAR(fare.vehicleRate.minimumFare)})${
-            values.service === "intercity"
-              ? `, plus ${formatZAR(INTERCITY_SURCHARGE.fixedFee)} + ${formatZAR(INTERCITY_SURCHARGE.perKm)}/km intercity fee`
-              : ""
-          }. Passenger-trip km use the full rate; Centurion-to-pickup km get a ${POSITIONING_DISCOUNT_PERCENT}% discount.`;
+      ? "Calculating distance from your addresses..."
+      : distanceNote ||
+        "Enter your approximate trip distance and we'll confirm the fare.";
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -347,6 +370,10 @@ export default function BookingForm({
                 onChange={(value) => {
                   field.onChange(value);
                   pickupPlaceIdRef.current = undefined;
+                  if (distanceStatus === "auto" || distanceStatus === "error") {
+                    setDistanceStatus("idle");
+                    setDistanceNote("");
+                  }
                 }}
                 onBlur={triggerDistanceLookup}
                 onPlaceSelect={(selection: PlaceSelection) => {
@@ -381,6 +408,10 @@ export default function BookingForm({
                 onChange={(value) => {
                   field.onChange(value);
                   dropoffPlaceIdRef.current = undefined;
+                  if (distanceStatus === "auto" || distanceStatus === "error") {
+                    setDistanceStatus("idle");
+                    setDistanceNote("");
+                  }
                 }}
                 onBlur={triggerDistanceLookup}
                 onPlaceSelect={(selection: PlaceSelection) => {
@@ -419,51 +450,41 @@ export default function BookingForm({
             })}
           />
         </Field>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field
-            label="Passenger Trip Distance (km)"
-            error={errors.distanceKm?.message}
-            hint={distanceHint}
-          >
-            <Input
-              type="number"
-              min={1}
-              step={1}
-              placeholder="e.g. 45"
-              icon={<Route className="w-4 h-4" />}
-              {...distanceField}
-              onChange={(event) => {
-                distanceField.onChange(event);
-                if (distanceStatus === "auto" || distanceStatus === "error") {
-                  setDistanceStatus("idle");
-                  setDistanceNote("");
-                }
-              }}
-            />
-          </Field>
-          <Field
-            label="Centurion-to-Pickup Distance (km)"
-            error={errors.deadheadDistanceKm?.message}
-            hint={`Positioning distance gets a ${POSITIONING_DISCOUNT_PERCENT}% discount. Enter 0 if pickup is in Centurion.`}
-          >
-            <Input
-              type="number"
-              min={0}
-              step={1}
-              placeholder="e.g. 20 or 0"
-              icon={<Route className="w-4 h-4" />}
-              {...deadheadDistanceField}
-              onChange={(event) => {
-                deadheadDistanceField.onChange(event);
-                if (distanceStatus === "auto" || distanceStatus === "error") {
-                  setDistanceStatus("idle");
-                  setDistanceNote("");
-                }
-              }}
-            />
-          </Field>
+      ) : distanceStatus === "auto" ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-[#FAFDFB] px-4 py-3">
+          <span className="flex items-center gap-2 text-xs font-medium text-gray-700">
+            <Route className="w-4 h-4 text-[#146C36]" aria-hidden="true" />
+            Trip distance
+          </span>
+          <span className="hidden text-xs text-gray-500 sm:inline">
+            Calculated from your addresses
+          </span>
+          <span className="text-sm font-bold text-gray-900">
+            {values.distanceKm} km
+          </span>
         </div>
+      ) : (
+        <Field
+          label="Trip Distance (km)"
+          error={errors.distanceKm?.message}
+          hint={distanceHint}
+        >
+          <Input
+            type="number"
+            min={1}
+            step={1}
+            placeholder="e.g. 45"
+            icon={<Route className="w-4 h-4" />}
+            {...distanceField}
+            onChange={(event) => {
+              distanceField.onChange(event);
+              if (distanceStatus === "error") {
+                setDistanceStatus("idle");
+                setDistanceNote("");
+              }
+            }}
+          />
+        </Field>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -640,7 +661,11 @@ export default function BookingForm({
         </fieldset>
       </div>
 
-      <FareSummary display={fare.display} explanation={fare.explanation} />
+      <FareSummary
+        display={fare.display}
+        explanation={fare.explanation}
+        tollsIncluded={fare.tollsIncluded}
+      />
 
       {error && <Alert>{error}</Alert>}
 
