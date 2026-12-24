@@ -1,6 +1,7 @@
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
 import { buildConfirmUrl } from "@/lib/confirm-booking";
+import { POSITIONING_DISCOUNT_PERCENT } from "@/lib/rates";
 import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
@@ -20,7 +21,7 @@ export default function BookingNotificationEmail(data: BookingNotification) {
     typeof data.hours === "number"
       ? `${data.hours} hour charter`
       : typeof data.distanceKm === "number"
-        ? `${data.distanceKm} km`
+        ? `${data.distanceKm} km (includes Centurion positioning at ${POSITIONING_DISCOUNT_PERCENT}% off)`
         : undefined;
 
   const customerWhatsApp = `https://wa.me/${toWhatsAppNumber(data.phone)}`;
@@ -47,7 +48,7 @@ export default function BookingNotificationEmail(data: BookingNotification) {
           { label: "Vehicle", value: data.vehicle },
           { label: "Passengers", value: pluralise(Number(data.passengers) || 0, "passenger") },
           { label: "Luggage", value: pluralise(Number(data.luggage) || 0, "item") },
-          { label: "Distance", value: distanceLabel },
+          { label: "Distance Used for Estimate", value: distanceLabel },
           { label: "Flight Number", value: data.flightNumber },
           { label: "Payment Method", value: formatPaymentMethod(data.paymentMethod) },
         ]}

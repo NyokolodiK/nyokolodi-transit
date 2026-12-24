@@ -2,6 +2,7 @@ import {
   VehicleId,
   calculateTransferFare,
   formatZAR,
+  POSITIONING_DISCOUNT_PERCENT,
 } from "./rates";
 
 export type LocationType = "airport" | "city" | "suburb" | "resort";
@@ -239,6 +240,8 @@ export interface RouteInfo {
   origin: Location;
   destination: Location;
   distanceKm: number;
+  deadheadDistanceKm: number;
+  chargeableDistanceKm: number;
   travelMinutes: number;
   isAirport: boolean;
   serviceType: string;
@@ -250,10 +253,16 @@ export interface RouteInfo {
 
 function buildFare(
   distanceKm: number,
+  deadheadDistanceKm: number,
   vehicle: VehicleId,
   intercity: boolean
 ) {
-  const fare = calculateTransferFare({ distanceKm, vehicle, intercity });
+  const fare = calculateTransferFare({
+    distanceKm: distanceKm + deadheadDistanceKm,
+    deadheadDistanceKm,
+    vehicle,
+    intercity,
+  });
   return { total: fare.total, display: formatZAR(fare.total) };
 }
 
@@ -267,18 +276,23 @@ function resolveServiceType(origin: Location, destination: Location): string {
 
 function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
   const distanceKm = routeDistanceKm(origin.id, destination.id);
+  const deadheadDistanceKm =
+    origin.id === "centurion" ? 0 : routeDistanceKm("centurion", origin.id);
+  const chargeableDistanceKm = distanceKm + deadheadDistanceKm;
   const intercity = origin.region !== destination.region;
   return {
     slug: routeSlug(origin.id, destination.id),
     origin,
     destination,
     distanceKm,
+    deadheadDistanceKm,
+    chargeableDistanceKm,
     travelMinutes: estimateTravelMinutes(distanceKm),
     isAirport: origin.type === "airport" || destination.type === "airport",
     serviceType: resolveServiceType(origin, destination),
-    sedan: buildFare(distanceKm, "sedan", intercity),
-    h6gt: buildFare(distanceKm, "h6-gt", intercity),
-    minibus: buildFare(distanceKm, "minibus", intercity),
+    sedan: buildFare(distanceKm, deadheadDistanceKm, "sedan", intercity),
+    h6gt: buildFare(distanceKm, deadheadDistanceKm, "h6-gt", intercity),
+    minibus: buildFare(distanceKm, deadheadDistanceKm, "minibus", intercity),
     related: [],
   };
 }
@@ -390,11 +404,19 @@ export interface RouteFaq {
 }
 
 export function buildFaqs(route: RouteInfo): RouteFaq[] {
-  const { origin, destination, distanceKm, travelMinutes, sedan } = route;
+  const {
+    origin,
+    destination,
+    distanceKm,
+    deadheadDistanceKm,
+    chargeableDistanceKm,
+    travelMinutes,
+    sedan,
+  } = route;
   const faqs: RouteFaq[] = [
     {
       question: `How much does a shuttle from ${origin.name} to ${destination.name} cost?`,
-      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The exact fare is confirmed on booking and includes no hidden extras.`,
+      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The fare includes an estimated ${deadheadDistanceKm} km drive from our Centurion base to the pickup, discounted by ${POSITIONING_DISCOUNT_PERCENT}% per km. The exact fare is confirmed on booking.`,
     },
     {
       question: `How long does the drive from ${origin.name} to ${destination.name} take?`,

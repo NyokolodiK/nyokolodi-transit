@@ -5,6 +5,7 @@ import {
   calculateCharterFare,
   calculateTransferFare,
   formatZAR,
+  POSITIONING_DISCOUNT_PERCENT,
   type VehicleId,
 } from "../rates";
 import type { ChatDirective } from "./protocol";
@@ -73,7 +74,8 @@ export function estimateDirectiveFare(
   if (!route) return null;
 
   const fare = calculateTransferFare({
-    distanceKm: route.distanceKm,
+    distanceKm: route.chargeableDistanceKm,
+    deadheadDistanceKm: route.deadheadDistanceKm,
     vehicle,
     pickupTime: directive.time,
     intercity:
@@ -81,7 +83,11 @@ export function estimateDirectiveFare(
       (directive.service ?? "").toLowerCase().includes("intercity"),
   });
   const vehicleRate = VEHICLES[vehicle];
-  const parts = [`${route.distanceKm} km × ${formatZAR(vehicleRate.ratePerKm)}/km`];
+  const parts = [
+    `${route.distanceKm} trip km × ${formatZAR(
+      vehicleRate.ratePerKm
+    )}/km + ${route.deadheadDistanceKm} km from Centurion to pickup at a ${POSITIONING_DISCOUNT_PERCENT}% discount`,
+  ];
   if (fare.minimumApplied) {
     parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
   }
@@ -93,7 +99,7 @@ export function estimateDirectiveFare(
   }
 
   return {
-    distanceKm: route.distanceKm,
+    distanceKm: route.chargeableDistanceKm,
     total: fare.total,
     display: formatZAR(fare.total),
     explanation: parts.join(" · "),

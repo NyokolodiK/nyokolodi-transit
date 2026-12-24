@@ -54,7 +54,10 @@ function summaryRows(
   push("Date", directive.date);
   push("Time", directive.time);
   if (estimate) {
-    push("Distance", estimate.distanceKm ? `${estimate.distanceKm} km` : undefined);
+    push(
+      "Chargeable distance",
+      estimate.distanceKm ? `${estimate.distanceKm} km` : undefined
+    );
     push("Est. fare", estimate.display);
   }
   push("Passengers", directive.passengers);

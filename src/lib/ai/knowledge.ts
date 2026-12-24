@@ -4,6 +4,7 @@ import {
   INTERCITY_SURCHARGE,
   SURCHARGES,
   formatZAR,
+  POSITIONING_DISCOUNT_PERCENT,
   isVehicleAvailable,
   VEHICLES,
 } from "@/lib/rates";
@@ -42,7 +43,7 @@ function fleetFacts(): string {
 function routeFacts(): string {
   return ROUTES.map(
     (route) =>
-      `- ${route.origin.name} to ${route.destination.name}: ${route.distanceKm} km, sedan from ${route.sedan.display}`
+      `- ${route.origin.name} to ${route.destination.name}: ${route.distanceKm} km trip plus ${route.deadheadDistanceKm} km from Centurion to pickup (${POSITIONING_DISCOUNT_PERCENT}% discount on the positioning leg, ${route.chargeableDistanceKm} total km), sedan from ${route.sedan.display}`
   ).join("\n");
 }
 
@@ -50,7 +51,7 @@ function popularRouteFacts(): string {
   return getPopularRoutes()
     .map(
       (route) =>
-        `- ${route.origin.name} to ${route.destination.name} (${route.serviceType}): about ${route.distanceKm} km, roughly ${route.travelMinutes} minutes, sedan from ${route.sedan.display}`
+        `- ${route.origin.name} to ${route.destination.name} (${route.serviceType}): about ${route.distanceKm} km trip plus ${route.deadheadDistanceKm} km from Centurion to pickup (${POSITIONING_DISCOUNT_PERCENT}% discount on the positioning leg, ${route.chargeableDistanceKm} total km), roughly ${route.travelMinutes} minutes, sedan from ${route.sedan.display}`
     )
     .join("\n");
 }
@@ -109,6 +110,7 @@ export function buildSystemPrompt(): string {
     "FLEET & PRICING",
     fleetFacts(),
     `- Transfers are charged per kilometre and use the greater of the distance charge or the minimum fare for the vehicle.`,
+    `- Passenger-trip kilometres are charged at the standard rate. The Centurion-to-pickup positioning leg is discounted by ${POSITIONING_DISCOUNT_PERCENT}%.`,
     `- Intercity journeys include a ${formatZAR(
       INTERCITY_SURCHARGE.fixedFee
     )} fixed fee plus ${formatZAR(INTERCITY_SURCHARGE.perKm)} per kilometre.`,

@@ -56,6 +56,14 @@ export async function computeDrivingDistanceKm(
     };
   }
 
+  const samePlace =
+    (origin.placeId && origin.placeId === destination.placeId) ||
+    origin.address.trim().toLowerCase() ===
+      destination.address.trim().toLowerCase();
+  if (samePlace) {
+    return { ok: true, configured: true, distanceKm: 0 };
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 

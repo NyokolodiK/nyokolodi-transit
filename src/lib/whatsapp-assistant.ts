@@ -104,7 +104,7 @@ export function buildPendingSummary(
       labelValue("Email", directive.email),
       estimate
         ? labelValue(
-            "Distance",
+            "Chargeable distance",
             estimate.distanceKm ? `${estimate.distanceKm} km` : undefined
           )
         : null,

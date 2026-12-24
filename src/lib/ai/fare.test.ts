@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { POSITIONING_DISCOUNT_PERCENT } from "../rates";
 import {
   estimateDirectiveFare,
   findRouteForTrip,
@@ -31,6 +32,26 @@ test("estimateDirectiveFare prices a known transfer route", () => {
   assert.ok((estimate?.distanceKm ?? 0) > 0);
   assert.ok((estimate?.total ?? 0) >= 350);
   assert.match(estimate?.display ?? "", /^R /);
+});
+
+test("estimateDirectiveFare includes Centurion-to-pickup distance", () => {
+  const route = findRouteForTrip("OR Tambo", "Centurion");
+  const estimate = estimateDirectiveFare({
+    kind: "booking",
+    pickup: "OR Tambo",
+    dropoff: "Centurion",
+    time: "10:00",
+    vehicle: "sedan",
+  });
+
+  assert.ok(route && estimate);
+  assert.equal(estimate?.distanceKm, route?.chargeableDistanceKm);
+  assert.match(
+    estimate?.explanation ?? "",
+    new RegExp(
+      `from Centurion to pickup at a ${POSITIONING_DISCOUNT_PERCENT}% discount`
+    )
+  );
 });
 
 test("estimateDirectiveFare applies the after-hours surcharge", () => {

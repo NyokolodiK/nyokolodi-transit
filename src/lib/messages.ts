@@ -1,4 +1,5 @@
 import { SITE, buildWhatsAppLink } from "./site";
+import { POSITIONING_DISCOUNT_PERCENT } from "./rates";
 
 export interface BookingMessageInput {
   reference: string;
@@ -62,6 +63,8 @@ export interface RouteMessageInput {
   origin: string;
   destination: string;
   distanceKm: number;
+  deadheadDistanceKm: number;
+  chargeableDistanceKm: number;
   fareDisplay: string;
   slug?: string;
 }
@@ -70,6 +73,7 @@ export function routeWhatsAppLink(input: RouteMessageInput): string {
   const lines = [
     `Hello ${SITE.name}, I'd like to book a shuttle:`,
     `- Route: ${input.origin} to ${input.destination} (~${input.distanceKm} km)`,
+    `- Fare distance: ~${input.chargeableDistanceKm} km, including ${input.deadheadDistanceKm} km from Centurion to pickup (${POSITIONING_DISCOUNT_PERCENT}% discounted)`,
     `- Estimated Sedan Fare: from ${input.fareDisplay}`,
     `- Preferred Payment: Bank EFT / Cash`,
     input.slug ? `- Source: /shuttle/${input.slug}` : "",

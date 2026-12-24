@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { POSITIONING_DISCOUNT_PERCENT } from "./rates";
 import {
   bookingEnquiryWhatsAppLink,
   bookingWhatsAppLink,
@@ -68,12 +69,20 @@ test("routeWhatsAppLink pre-fills route, fare, and SEO slug source", () => {
     origin: "Centurion",
     destination: "OR Tambo Airport",
     distanceKm: 45,
+    deadheadDistanceKm: 0,
+    chargeableDistanceKm: 45,
     fareDisplay: "R495",
     slug: "centurion-to-or-tambo-airport",
   });
 
   const decoded = new URL(url).searchParams.get("text") ?? "";
   assert.match(decoded, /Centurion to OR Tambo Airport \(~45 km\)/);
+  assert.match(
+    decoded,
+    new RegExp(
+      `Fare distance: ~45 km, including 0 km from Centurion to pickup \\(${POSITIONING_DISCOUNT_PERCENT}% discounted\\)`
+    )
+  );
   assert.match(decoded, /from R495/);
   assert.match(decoded, /- Preferred Payment: Bank EFT \/ Cash/);
   assert.match(decoded, /- Source: \/shuttle\/centurion-to-or-tambo-airport/);

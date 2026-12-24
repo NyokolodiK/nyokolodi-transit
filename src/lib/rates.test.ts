@@ -17,6 +17,40 @@ test("fleet rates preserve the advertised per-kilometre prices", () => {
   assert.equal(calculateTransferFare({ distanceKm: 40, vehicle: "h6-gt" }).total, 560);
 });
 
+test("positioning kilometres receive the 45% discount while trip kilometres stay full rate", () => {
+  const sedanFare = calculateTransferFare({
+    distanceKm: 120,
+    deadheadDistanceKm: 20,
+    vehicle: "sedan",
+  });
+  const h6Fare = calculateTransferFare({
+    distanceKm: 120,
+    deadheadDistanceKm: 20,
+    vehicle: "h6-gt",
+  });
+
+  assert.equal(sedanFare.distanceCharge, 1276.5);
+  assert.equal(sedanFare.deadheadDistanceKm, 20);
+  assert.equal(h6Fare.distanceCharge, 1554);
+});
+
+test("booking fare preview applies the positioning discount and shows the split", () => {
+  const fare = resolveFare({
+    service: "airport",
+    vehicle: "sedan",
+    pickup: "Hammanskraal",
+    dropoff: "OR Tambo",
+    distanceKm: "100",
+    deadheadDistanceKm: "20",
+    charterHours: "4",
+    pickupTime: "10:00",
+  });
+
+  assert.equal(fare.distanceKm, 120);
+  assert.equal(fare.total, 1276.5);
+  assert.match(fare.explanation, /20 Centurion positioning km at 45% off/);
+});
+
 test("intercity booking applies the fixed and per-kilometre fee", () => {
   const selectedIntercityFare = resolveFare({
     service: "intercity",
@@ -49,4 +83,26 @@ test("known cross-region routes include the intercity fee in route estimates", (
   assert.ok(route);
   assert.ok(route && route.sedan.total > route.distanceKm * VEHICLES.sedan.ratePerKm);
   assert.ok(route && route.h6gt.total > route.distanceKm * VEHICLES["h6-gt"].ratePerKm);
+});
+
+test("route fares include Centurion-to-pickup distance", () => {
+  const fromBase = getRoute("centurion-to-or-tambo-airport");
+  const fromAirport = getRoute("or-tambo-airport-to-centurion");
+
+  assert.ok(fromBase && fromAirport);
+  assert.equal(fromBase.deadheadDistanceKm, 0);
+  assert.equal(fromBase.chargeableDistanceKm, fromBase.distanceKm);
+  assert.ok(fromAirport.deadheadDistanceKm > 0);
+  assert.equal(
+    fromAirport.chargeableDistanceKm,
+    fromAirport.distanceKm + fromAirport.deadheadDistanceKm
+  );
+  assert.equal(
+    fromAirport.sedan.total,
+    calculateTransferFare({
+      distanceKm: fromAirport.chargeableDistanceKm,
+      deadheadDistanceKm: fromAirport.deadheadDistanceKm,
+      vehicle: "sedan",
+    }).total
+  );
 });

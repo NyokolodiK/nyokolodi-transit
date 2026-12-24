@@ -6,6 +6,7 @@ import {
   calculateTransferFare,
   formatZAR,
   INTERCITY_SURCHARGE,
+  POSITIONING_DISCOUNT_PERCENT,
 } from "./rates";
 import { findRouteForTrip } from "./routes";
 
@@ -38,6 +39,7 @@ export interface FareValues {
   vehicle: VehicleId;
   pickup?: string;
   dropoff?: string;
+  deadheadDistanceKm?: string;
   distanceKm: string;
   charterHours: string;
   pickupTime: string;
@@ -62,7 +64,9 @@ export function resolveFare(values: FareValues): FareResult {
   const vehicle = (values.vehicle ?? "sedan") as VehicleId;
   const vehicleRate = VEHICLES[vehicle];
   const isCharter = values.service === "hourly";
-  const distanceKm = Number(values.distanceKm) || 0;
+  const tripDistanceKm = Number(values.distanceKm) || 0;
+  const deadheadDistanceKm = Number(values.deadheadDistanceKm) || 0;
+  const distanceKm = tripDistanceKm + deadheadDistanceKm;
   const hours = Number(values.charterHours) || 0;
   const route = findRouteForTrip(values.pickup, values.dropoff);
   const isIntercity =
@@ -71,6 +75,7 @@ export function resolveFare(values: FareValues): FareResult {
 
   const transferFare = calculateTransferFare({
     distanceKm,
+    deadheadDistanceKm,
     vehicle,
     pickupTime: values.pickupTime,
     intercity: isIntercity,
@@ -84,7 +89,11 @@ export function resolveFare(values: FareValues): FareResult {
       charterFare.billableHours === 1 ? "" : "s"
     } × ${formatZAR(charterFare.hourlyRate)}/hr`;
   } else {
-    const parts = [`${distanceKm} km × ${formatZAR(vehicleRate.ratePerKm)}/km`];
+    const parts = [
+      `${tripDistanceKm} trip km at ${formatZAR(
+        vehicleRate.ratePerKm
+      )}/km + ${deadheadDistanceKm} Centurion positioning km at ${POSITIONING_DISCOUNT_PERCENT}% off`,
+    ];
     if (transferFare.minimumApplied) {
       parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
     }

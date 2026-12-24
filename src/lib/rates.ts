@@ -68,6 +68,8 @@ export const SURCHARGES = {
   afterHoursEndHour: 6,
 };
 
+export const POSITIONING_DISCOUNT_PERCENT = 45;
+
 export const INTERCITY_SURCHARGE = {
   fixedFee: 50,
   perKm: 0.5,
@@ -75,6 +77,7 @@ export const INTERCITY_SURCHARGE = {
 
 export interface TransferFare {
   distanceKm: number;
+  deadheadDistanceKm: number;
   ratePerKm: number;
   distanceCharge: number;
   minimumApplied: boolean;
@@ -103,13 +106,26 @@ export function isAfterHours(time: string): boolean {
 
 export function calculateTransferFare(params: {
   distanceKm: number;
+  deadheadDistanceKm?: number;
   vehicle: VehicleId;
   pickupTime?: string;
   intercity?: boolean;
 }): TransferFare {
   const vehicle = VEHICLES[params.vehicle] ?? VEHICLES[DEFAULT_VEHICLE];
   const distanceKm = Math.max(0, Number(params.distanceKm) || 0);
-  const distanceCharge = Math.round(distanceKm * vehicle.ratePerKm * 100) / 100;
+  const deadheadDistanceKm = Math.min(
+    distanceKm,
+    Math.max(0, Number(params.deadheadDistanceKm) || 0)
+  );
+  const tripDistanceKm = distanceKm - deadheadDistanceKm;
+  const positioningRate =
+    vehicle.ratePerKm * (1 - POSITIONING_DISCOUNT_PERCENT / 100);
+  const distanceCharge =
+    Math.round(
+      (tripDistanceKm * vehicle.ratePerKm +
+        deadheadDistanceKm * positioningRate) *
+        100
+    ) / 100;
   const minimumApplied = distanceCharge < vehicle.minimumFare;
   const intercityFee = params.intercity
     ? INTERCITY_SURCHARGE.fixedFee + distanceKm * INTERCITY_SURCHARGE.perKm
@@ -122,6 +138,7 @@ export function calculateTransferFare(params: {
 
   return {
     distanceKm,
+    deadheadDistanceKm,
     ratePerKm: vehicle.ratePerKm,
     distanceCharge,
     minimumApplied,
