@@ -346,6 +346,18 @@ export default function BookingForm({
       : distanceNote ||
         "Enter your approximate trip distance and we'll confirm the fare.";
 
+  const whatsAppEnquiryHref = bookingEnquiryWhatsAppLink({
+    service: SERVICE_LABELS[values.service] ?? values.service,
+    pickup: values.pickup,
+    dropoff: values.dropoff,
+    date: values.pickupDate || undefined,
+    time: values.pickupTime !== "09:00" ? values.pickupTime : undefined,
+    passengers: values.passengers !== "1" ? values.passengers : undefined,
+    luggage: values.luggage !== "1" ? values.luggage : undefined,
+    vehicle:
+      values.vehicle !== DEFAULT_VEHICLE ? fare.vehicleRate.label : undefined,
+  });
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
       <ServiceCategorySelector
@@ -354,6 +366,29 @@ export default function BookingForm({
           setValue("service", id, { shouldValidate: true, shouldDirty: true })
         }
       />
+
+      <div className="rounded-2xl border border-emerald-100 bg-[#FAFDFB] p-4">
+        <p className="text-sm font-bold text-gray-900">
+          Prefer to book on WhatsApp?
+        </p>
+        <p className="mt-1 text-xs text-gray-600">
+          Send your trip details to dispatch on WhatsApp — you can still use the
+          form below.
+        </p>
+        <a
+          href={whatsAppEnquiryHref}
+          data-whatsapp-placement="booking_form"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146C36]"
+        >
+          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+          <span>Start a WhatsApp booking</span>
+        </a>
+        <p className="mt-2 text-xs text-gray-500">
+          This opens WhatsApp; it won&apos;t submit the website booking form.
+        </p>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Pickup Location" error={errors.pickup?.message}>
@@ -537,42 +572,6 @@ export default function BookingForm({
         </Field>
       </div>
 
-      <div className="rounded-2xl border border-emerald-100 bg-[#FAFDFB] p-4">
-        <p className="text-sm font-bold text-gray-900">
-          Prefer to book on WhatsApp?
-        </p>
-        <p className="mt-1 text-xs text-gray-600">
-          Review the trip details in WhatsApp and send them to dispatch.
-        </p>
-        <a
-          href={bookingEnquiryWhatsAppLink({
-            service: SERVICE_LABELS[values.service] ?? values.service,
-            pickup: values.pickup,
-            dropoff: values.dropoff,
-            date: values.pickupDate || undefined,
-            time:
-              values.pickupTime !== "09:00" ? values.pickupTime : undefined,
-            passengers:
-              values.passengers !== "1" ? values.passengers : undefined,
-            luggage: values.luggage !== "1" ? values.luggage : undefined,
-            vehicle:
-              values.vehicle !== DEFAULT_VEHICLE
-                ? fare.vehicleRate.label
-                : undefined,
-          })}
-          data-whatsapp-placement="booking_form"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146C36]"
-        >
-          <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          <span>Start a WhatsApp booking</span>
-        </a>
-        <p className="mt-2 text-xs text-gray-500">
-          This opens WhatsApp; it won&apos;t submit the website booking form.
-        </p>
-      </div>
-
       <div className="pt-3 border-t border-gray-100 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Full Name" error={errors.name?.message}>
@@ -673,6 +672,19 @@ export default function BookingForm({
         <span>Submit Booking Request</span>
         <ArrowRight className="w-4 h-4" />
       </Button>
+
+      <p className="text-center text-xs text-gray-500">
+        Prefer WhatsApp?{" "}
+        <a
+          href={whatsAppEnquiryHref}
+          data-whatsapp-placement="booking_form"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-[#146C36] underline underline-offset-2 transition-colors hover:text-[#0E4D25]"
+        >
+          Send these details on WhatsApp
+        </a>
+      </p>
     </form>
   );
 }
