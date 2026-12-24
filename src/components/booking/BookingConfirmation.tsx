@@ -80,11 +80,12 @@ export default function BookingConfirmation({
           href={summary.whatsAppLink}
           target="_blank"
           rel="noopener noreferrer"
+          data-whatsapp-placement="booking_confirmation"
           variant="whatsapp"
           className="w-full text-sm"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Send Details via WhatsApp</span>
+          <span>Confirm on WhatsApp</span>
         </ButtonLink>
 
         <Button

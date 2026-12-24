@@ -34,11 +34,12 @@ export default function ContactConfirmation({
           href={summary.whatsAppLink}
           target="_blank"
           rel="noopener noreferrer"
+          data-whatsapp-placement="contact_confirmation"
           variant="whatsapp"
           className="py-2.5 px-5 text-xs"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Send via WhatsApp</span>
+          <span>Follow up on WhatsApp</span>
         </ButtonLink>
         <button
           type="button"

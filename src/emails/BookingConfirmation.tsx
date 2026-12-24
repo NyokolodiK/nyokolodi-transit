@@ -108,26 +108,8 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
 
       <Section>
         <ActionButton
-          href={bookingWhatsAppLink({
-            reference: data.reference,
-            name: data.name,
-            phone: data.phone,
-            email: data.email,
-            service: data.service,
-            pickup: data.pickup,
-            dropoff: data.dropoff,
-            date: data.date,
-            time: data.time,
-            distanceKm: data.distanceKm,
-            hours: data.hours,
-            vehicle: data.vehicle,
-            passengers: data.passengers,
-            luggage: data.luggage,
-            flightNumber: data.flightNumber,
-            fare: data.fare,
-            paymentMethod,
-          })}
-          label="Send details via WhatsApp"
+          href={bookingWhatsAppLink({ reference: data.reference })}
+          label="Confirm on WhatsApp"
           background={COLORS.whatsapp}
         />
         <ActionButton

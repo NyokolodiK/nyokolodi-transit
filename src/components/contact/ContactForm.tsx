@@ -51,7 +51,7 @@ export default function ContactForm({ onSuccess }: ContactFormProps) {
       email: data.email,
       subject: data.subject,
       warning: result.ok ? undefined : result.error,
-      whatsAppLink: contactWhatsAppLink({ ...data }),
+      whatsAppLink: contactWhatsAppLink(),
     });
   };
 

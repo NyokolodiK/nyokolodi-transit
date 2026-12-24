@@ -209,6 +209,7 @@ export default function RouteLandingPage({
               </button>
               <a
                 href={whatsappLink}
+                data-whatsapp-placement="route_page_hero"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white font-bold rounded-full px-7 py-3.5 text-sm shadow-lg transition-all hover:scale-[1.02] active:scale-95"
@@ -442,6 +443,7 @@ export default function RouteLandingPage({
             </button>
             <a
               href={whatsappLink}
+              data-whatsapp-placement="route_page_footer"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white font-bold rounded-full px-6 py-3 text-sm shadow-lg transition-all active:scale-95"

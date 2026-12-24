@@ -1,96 +1,61 @@
 import { SITE, buildWhatsAppLink } from "./site";
-import { PaymentMethod, formatPaymentMethod } from "./payment";
 
 export interface BookingMessageInput {
   reference: string;
-  name: string;
-  phone: string;
-  email?: string;
-  service: string;
-  pickup: string;
-  dropoff: string;
-  date: string;
-  time: string;
-  distanceKm?: number;
-  hours?: number;
-  vehicle: string;
-  passengers: number | string;
-  luggage: number | string;
-  flightNumber?: string;
-  fare: string;
-  paymentMethod?: PaymentMethod;
 }
 
 export function bookingWhatsAppLink(input: BookingMessageInput): string {
+  return buildWhatsAppLink(
+    `Hello ${SITE.name}, I submitted booking request ${input.reference} and would like to confirm availability.`
+  );
+}
+
+export interface BookingEnquiryMessageInput {
+  service: string;
+  pickup?: string;
+  dropoff?: string;
+  date?: string;
+  time?: string;
+  passengers?: number | string;
+  luggage?: number | string;
+  vehicle?: string;
+}
+
+function detailLine(label: string, value?: string | number): string {
+  const detail = value === undefined ? "" : String(value).trim();
+  return detail ? `- ${label}: ${detail}` : "";
+}
+
+export function bookingEnquiryWhatsAppLink(
+  input: BookingEnquiryMessageInput
+): string {
   const lines = [
-    `Hello ${SITE.name}, I submitted a booking request and would like to confirm availability:`,
-    `- Reference: ${input.reference}`,
-    `- Name: ${input.name}`,
-    `- Phone: ${input.phone}`,
-    input.email ? `- Email: ${input.email}` : "",
-    `- Service: ${input.service}`,
-    `- Route: ${input.pickup} to ${input.dropoff}`,
-    `- Date & Time: ${input.date || "As soon as possible"} at ${input.time}`,
-    typeof input.hours === "number"
-      ? `- Duration: ${input.hours} hour(s) (${input.vehicle})`
-      : `- Distance: ${input.distanceKm ?? 0} km (${input.vehicle})`,
-    `- Passengers: ${input.passengers} | Luggage: ${input.luggage}`,
-    input.flightNumber ? `- Flight: ${input.flightNumber}` : "",
-    `- Estimated Fare: ${input.fare}`,
-    input.paymentMethod ? `- Payment: ${formatPaymentMethod(input.paymentMethod)}` : "",
+    `Hello ${SITE.name}, I'd like to request a shuttle booking:`,
+    detailLine("Service", input.service),
+    detailLine("Pickup", input.pickup),
+    detailLine("Destination", input.dropoff),
+    detailLine("Date", input.date),
+    detailLine("Time", input.time),
+    detailLine("Passengers", input.passengers),
+    detailLine("Luggage", input.luggage),
+    detailLine("Vehicle", input.vehicle),
+    "- Source: Website booking form",
+    "Please confirm availability and the final fare.",
   ].filter(Boolean);
 
   return buildWhatsAppLink(lines.join("\n"));
 }
 
-export interface QuoteMessageInput {
-  quoteId: string;
-  companyName: string;
-  contactName: string;
-  phone: string;
-  email: string;
-  serviceType: string;
-  vehicleType?: string;
-  estimatedVehicles: string;
-  notes?: string;
+export function quoteWhatsAppLink(quoteId: string): string {
+  return buildWhatsAppLink(
+    `Hello ${SITE.name}, I submitted quote request ${quoteId} and would like to follow up.`
+  );
 }
 
-export function quoteWhatsAppLink(input: QuoteMessageInput): string {
-  const lines = [
-    `Hello ${SITE.name}, I'd like a corporate quote:`,
-    `- Quote ID: ${input.quoteId}`,
-    `- Company: ${input.companyName}`,
-    `- Contact: ${input.contactName}`,
-    `- Phone: ${input.phone}`,
-    `- Email: ${input.email}`,
-    `- Service: ${input.serviceType}`,
-    input.vehicleType ? `- Vehicle Type: ${input.vehicleType}` : "",
-    `- Fleet Size: ${input.estimatedVehicles}`,
-    input.notes ? `- Notes: ${input.notes}` : "",
-  ].filter(Boolean);
-
-  return buildWhatsAppLink(lines.join("\n"));
-}
-
-export interface ContactMessageInput {
-  name: string;
-  phone: string;
-  email: string;
-  subject: string;
-  message: string;
-}
-
-export function contactWhatsAppLink(input: ContactMessageInput): string {
-  const lines = [
-    `Hello ${SITE.name},`,
-    `- Name: ${input.name}`,
-    `- Phone: ${input.phone}`,
-    `- Email: ${input.email}`,
-    `- Topic: ${input.subject}`,
-    `- Message: ${input.message}`,
-  ];
-
-  return buildWhatsAppLink(lines.join("\n"));
+export function contactWhatsAppLink(): string {
+  return buildWhatsAppLink(
+    `Hello ${SITE.name}, I submitted an enquiry through the website and would like to follow up.`
+  );
 }
 
 export interface RouteMessageInput {

@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Banknote, Building2, Calendar, Clock, Mail, Route } from "lucide-react";
+import {
+  ArrowRight,
+  Banknote,
+  Building2,
+  Calendar,
+  Clock,
+  Mail,
+  MessageSquare,
+  Route,
+} from "lucide-react";
 import { fetchDrivingDistance } from "@/lib/api/distance";
 import { ApiError } from "@/lib/api/http";
 import {
@@ -26,7 +35,10 @@ import {
   resolveFare,
 } from "@/lib/booking";
 import { BookingNotification } from "@/lib/notification";
-import { bookingWhatsAppLink } from "@/lib/messages";
+import {
+  bookingEnquiryWhatsAppLink,
+  bookingWhatsAppLink,
+} from "@/lib/messages";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 import Button from "@/components/ui/Button";
 import Alert from "@/components/ui/Alert";
@@ -268,25 +280,7 @@ export default function BookingForm({
       vehicleLabel: fare.vehicleRate.label,
       fareDisplay: fare.display,
       paymentMethod: data.paymentMethod,
-      whatsAppLink: bookingWhatsAppLink({
-        reference,
-        name: data.name,
-        phone: data.phone,
-        email: data.email,
-        service: serviceLabel,
-        pickup: data.pickup,
-        dropoff: data.dropoff,
-        date: data.pickupDate,
-        time: data.pickupTime,
-        distanceKm,
-        hours,
-        vehicle: fare.vehicleRate.label,
-        passengers: data.passengers,
-        luggage: data.luggage,
-        flightNumber,
-        fare: fare.display,
-        paymentMethod: data.paymentMethod,
-      }),
+      whatsAppLink: bookingWhatsAppLink({ reference }),
     });
   };
 
@@ -469,6 +463,42 @@ export default function BookingForm({
             ))}
           </Select>
         </Field>
+      </div>
+
+      <div className="rounded-2xl border border-emerald-100 bg-[#FAFDFB] p-4">
+        <p className="text-sm font-bold text-gray-900">
+          Prefer to book on WhatsApp?
+        </p>
+        <p className="mt-1 text-xs text-gray-600">
+          Review the trip details in WhatsApp and send them to dispatch.
+        </p>
+        <a
+          href={bookingEnquiryWhatsAppLink({
+            service: SERVICE_LABELS[values.service] ?? values.service,
+            pickup: values.pickup,
+            dropoff: values.dropoff,
+            date: values.pickupDate || undefined,
+            time:
+              values.pickupTime !== "09:00" ? values.pickupTime : undefined,
+            passengers:
+              values.passengers !== "1" ? values.passengers : undefined,
+            luggage: values.luggage !== "1" ? values.luggage : undefined,
+            vehicle:
+              values.vehicle !== DEFAULT_VEHICLE
+                ? fare.vehicleRate.label
+                : undefined,
+          })}
+          data-whatsapp-placement="booking_form"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146C36]"
+        >
+          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+          <span>Start a WhatsApp booking</span>
+        </a>
+        <p className="mt-2 text-xs text-gray-500">
+          This opens WhatsApp; it won&apos;t submit the website booking form.
+        </p>
       </div>
 
       <div className="pt-3 border-t border-gray-100 space-y-3">

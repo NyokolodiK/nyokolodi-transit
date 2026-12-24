@@ -83,7 +83,7 @@ export default function QuoteForm({ onSuccess }: QuoteFormProps) {
       serviceType: data.serviceType,
       vehicleType,
       estimatedVehicles: data.estimatedVehicles,
-      whatsAppLink: quoteWhatsAppLink({ ...payload }),
+      whatsAppLink: quoteWhatsAppLink(quoteId),
     });
   };
 

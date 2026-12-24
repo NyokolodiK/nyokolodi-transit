@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import ChatWidget from "@/components/chat/ChatWidget";
+import WhatsAppClickTracker from "@/components/WhatsAppClickTracker";
 import Providers from "./providers";
 
 export const metadata: Metadata = {
@@ -38,6 +39,7 @@ export default function RootLayout({
         <Providers>
           {children}
           <ChatWidget />
+          <WhatsAppClickTracker />
         </Providers>
       </body>
     </html>

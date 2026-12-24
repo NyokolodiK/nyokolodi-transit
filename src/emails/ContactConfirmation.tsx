@@ -34,14 +34,8 @@ export default function ContactConfirmationEmail(data: ContactNotification) {
 
       <Section>
         <ActionButton
-          href={contactWhatsAppLink({
-            name: data.name,
-            phone: data.phone,
-            email: data.email,
-            subject: data.subject,
-            message: data.message,
-          })}
-          label="Chat on WhatsApp"
+          href={contactWhatsAppLink()}
+          label="Follow up on WhatsApp"
           background={COLORS.whatsapp}
         />
         <ActionButton

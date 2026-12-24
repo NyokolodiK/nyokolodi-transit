@@ -159,6 +159,7 @@ export default function Navbar({ onBookRideClick }: NavbarProps) {
                 </a>
                 <a
                   href={buildWhatsAppLink(`Hello ${SITE.name}, I'd like to book a ride.`)}
+                  data-whatsapp-placement="navbar"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 flex items-center justify-center gap-2 bg-emerald-100/70 hover:bg-emerald-200 text-[#0E4D25] py-2.5 rounded-full text-xs font-medium"

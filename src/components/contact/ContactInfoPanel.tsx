@@ -60,6 +60,9 @@ export default function ContactInfoPanel() {
               </p>
               <a
                 href={item.href}
+                data-whatsapp-placement={
+                  item.external ? "contact_page" : undefined
+                }
                 {...(item.external
                   ? { target: "_blank", rel: "noopener noreferrer" }
                   : {})}

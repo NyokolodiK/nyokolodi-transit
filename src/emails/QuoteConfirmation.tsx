@@ -43,18 +43,8 @@ export default function QuoteConfirmationEmail(data: QuoteNotification) {
 
       <Section>
         <ActionButton
-          href={quoteWhatsAppLink({
-            quoteId: data.quoteId,
-            companyName: data.companyName,
-            contactName: data.contactName,
-            phone: data.phone,
-            email: data.email,
-            serviceType: data.serviceType,
-            vehicleType: data.vehicleType,
-            estimatedVehicles: data.estimatedVehicles,
-            notes: data.notes,
-          })}
-          label="Chat on WhatsApp"
+          href={quoteWhatsAppLink(data.quoteId)}
+          label="Follow up on WhatsApp"
           background={COLORS.whatsapp}
         />
         <ActionButton

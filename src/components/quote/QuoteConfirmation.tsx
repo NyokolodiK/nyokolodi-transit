@@ -55,11 +55,12 @@ export default function QuoteConfirmation({ summary, onClose }: QuoteConfirmatio
           href={summary.whatsAppLink}
           target="_blank"
           rel="noopener noreferrer"
+          data-whatsapp-placement="quote_confirmation"
           variant="whatsapp"
           className="w-full text-xs"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Send via WhatsApp</span>
+          <span>Follow up on WhatsApp</span>
         </ButtonLink>
 
         <Button
