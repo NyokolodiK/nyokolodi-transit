@@ -12,6 +12,9 @@ export default function FareSummary({ display, explanation }: FareSummaryProps) 
         </span>
         <p className="text-xl font-black text-[#146C36]">{display}</p>
         <span className="block text-[11px] text-gray-500">{explanation}</span>
+        <span className="block text-[11px] text-gray-400">
+          Tolls &amp; parking excluded
+        </span>
       </div>
       <div className="text-right text-[11px] text-gray-500">
         <span className="block font-medium text-emerald-800">Estimate only</span>

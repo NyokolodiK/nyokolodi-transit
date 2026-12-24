@@ -25,11 +25,7 @@ import Button from "@/components/ui/Button";
 import BookingModal from "@/components/booking/BookingModal";
 import { SITE } from "@/lib/site";
 import { routeWhatsAppLink } from "@/lib/messages";
-import {
-  isVehicleAvailable,
-  POSITIONING_DISCOUNT_PERCENT,
-  type VehicleId,
-} from "@/lib/rates";
+import { isVehicleAvailable, type VehicleId } from "@/lib/rates";
 import type { RouteContent } from "@/lib/route-content";
 import {
   Breadcrumb,
@@ -74,8 +70,6 @@ export default function RouteLandingPage({
     origin: origin.name,
     destination: destination.name,
     distanceKm,
-    deadheadDistanceKm: route.deadheadDistanceKm,
-    chargeableDistanceKm: route.chargeableDistanceKm,
     fareDisplay: route.sedan.display,
     slug: route.slug,
   });
@@ -266,10 +260,8 @@ export default function RouteLandingPage({
           )}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Estimates use {route.chargeableDistanceKm} chargeable km: {distanceKm} km
-          for the trip plus {route.deadheadDistanceKm} km from Centurion to pickup
-          (positioning distance discounted by {POSITIONING_DISCOUNT_PERCENT}%).
-          Tolls and parking excluded. Intercity trips include a R50 fixed fee plus R0.50/km.
+          Estimates cover your full door-to-door journey. Tolls and parking are
+          excluded. Intercity trips include a R50 fixed fee plus R0.50/km.
           After-hours pickups (22:00 - 05:59) carry a 15% surcharge, shown
           before you confirm.
         </p>

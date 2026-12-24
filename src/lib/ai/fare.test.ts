@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { POSITIONING_DISCOUNT_PERCENT } from "../rates";
 import {
   estimateDirectiveFare,
   findRouteForTrip,
@@ -34,7 +33,7 @@ test("estimateDirectiveFare prices a known transfer route", () => {
   assert.match(estimate?.display ?? "", /^R /);
 });
 
-test("estimateDirectiveFare includes Centurion-to-pickup distance", () => {
+test("estimateDirectiveFare includes Centurion-to-pickup distance without exposing it in the quote breakdown", () => {
   const route = findRouteForTrip("OR Tambo", "Centurion");
   const estimate = estimateDirectiveFare({
     kind: "booking",
@@ -46,11 +45,10 @@ test("estimateDirectiveFare includes Centurion-to-pickup distance", () => {
 
   assert.ok(route && estimate);
   assert.equal(estimate?.distanceKm, route?.chargeableDistanceKm);
-  assert.match(
+  assert.equal(estimate?.explanation, `${route?.distanceKm} km trip`);
+  assert.doesNotMatch(
     estimate?.explanation ?? "",
-    new RegExp(
-      `from Centurion to pickup at a ${POSITIONING_DISCOUNT_PERCENT}% discount`
-    )
+    /positioning|Centurion to pickup|discount/i
   );
 });
 

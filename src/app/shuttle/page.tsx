@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import { SITE } from "@/lib/site";
 import { ROUTES, routesByHub } from "@/lib/routes";
-import { POSITIONING_DISCOUNT_PERCENT } from "@/lib/rates";
 
 const SITE_URL = "https://nyokolodi-transit.co.za";
 
@@ -102,8 +101,7 @@ export default function ShuttleIndexPage() {
                         {route.destination.name}
                       </p>
                       <p className="mt-1 text-xs text-gray-500">
-                        {route.distanceKm} km trip · {route.chargeableDistanceKm} km
-                        priced (Centurion positioning {POSITIONING_DISCOUNT_PERCENT}% off) · ~{route.travelMinutes} min
+                        {route.distanceKm} km · ~{route.travelMinutes} min
                       </p>
                     </div>
                     <span className="text-xs font-bold text-[#146C36] whitespace-nowrap">

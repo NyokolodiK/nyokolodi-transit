@@ -102,12 +102,6 @@ export function buildPendingSummary(
       labelValue("Name", directive.name),
       labelValue("Phone", directive.phone),
       labelValue("Email", directive.email),
-      estimate
-        ? labelValue(
-            "Chargeable distance",
-            estimate.distanceKm ? `${estimate.distanceKm} km` : undefined
-          )
-        : null,
       estimate ? labelValue("Estimated fare", estimate.display) : null
     );
   }

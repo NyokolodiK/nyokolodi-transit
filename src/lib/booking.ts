@@ -6,7 +6,7 @@ import {
   calculateTransferFare,
   formatZAR,
   INTERCITY_SURCHARGE,
-  POSITIONING_DISCOUNT_PERCENT,
+  SURCHARGES,
 } from "./rates";
 import { findRouteForTrip } from "./routes";
 
@@ -89,23 +89,19 @@ export function resolveFare(values: FareValues): FareResult {
       charterFare.billableHours === 1 ? "" : "s"
     } × ${formatZAR(charterFare.hourlyRate)}/hr`;
   } else {
-    const parts = [
-      `${tripDistanceKm} trip km at ${formatZAR(
-        vehicleRate.ratePerKm
-      )}/km + ${deadheadDistanceKm} Centurion positioning km at ${POSITIONING_DISCOUNT_PERCENT}% off`,
-    ];
+    const parts = [`${tripDistanceKm} km trip`];
     if (transferFare.minimumApplied) {
       parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
     }
     if (transferFare.intercityFee > 0) {
       parts.push(
-        `+${formatZAR(transferFare.intercityFee)} intercity fee (${formatZAR(
+        `incl. ${formatZAR(transferFare.intercityFee)} intercity fee (${formatZAR(
           INTERCITY_SURCHARGE.fixedFee
         )} + ${formatZAR(INTERCITY_SURCHARGE.perKm)}/km)`
       );
     }
     if (transferFare.afterHours) {
-      parts.push("+15% after-hours");
+      parts.push(`incl. ${SURCHARGES.afterHoursPercent}% after-hours`);
     }
     explanation = parts.join(" · ");
   }

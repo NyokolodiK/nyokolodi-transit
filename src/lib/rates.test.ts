@@ -34,7 +34,7 @@ test("positioning kilometres receive the 45% discount while trip kilometres stay
   assert.equal(h6Fare.distanceCharge, 1554);
 });
 
-test("booking fare preview applies the positioning discount and shows the split", () => {
+test("booking fare preview applies the positioning discount without exposing it in the quote breakdown", () => {
   const fare = resolveFare({
     service: "airport",
     vehicle: "sedan",
@@ -48,7 +48,8 @@ test("booking fare preview applies the positioning discount and shows the split"
 
   assert.equal(fare.distanceKm, 120);
   assert.equal(fare.total, 1276.5);
-  assert.match(fare.explanation, /20 Centurion positioning km at 45% off/);
+  assert.equal(fare.explanation, "100 km trip");
+  assert.doesNotMatch(fare.explanation, /positioning|discount/i);
 });
 
 test("intercity booking applies the fixed and per-kilometre fee", () => {

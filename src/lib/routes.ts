@@ -2,7 +2,6 @@ import {
   VehicleId,
   calculateTransferFare,
   formatZAR,
-  POSITIONING_DISCOUNT_PERCENT,
 } from "./rates";
 
 export type LocationType = "airport" | "city" | "suburb" | "resort";
@@ -404,19 +403,11 @@ export interface RouteFaq {
 }
 
 export function buildFaqs(route: RouteInfo): RouteFaq[] {
-  const {
-    origin,
-    destination,
-    distanceKm,
-    deadheadDistanceKm,
-    chargeableDistanceKm,
-    travelMinutes,
-    sedan,
-  } = route;
+  const { origin, destination, distanceKm, travelMinutes, sedan } = route;
   const faqs: RouteFaq[] = [
     {
       question: `How much does a shuttle from ${origin.name} to ${destination.name} cost?`,
-      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The fare includes an estimated ${deadheadDistanceKm} km drive from our Centurion base to the pickup, discounted by ${POSITIONING_DISCOUNT_PERCENT}% per km. The exact fare is confirmed on booking.`,
+      answer: `Our estimate for the ${distanceKm} km trip starts at ${sedan.display} for a Suzuki Dzire sedan (1-4 passengers). The exact fare is confirmed on booking.`,
     },
     {
       question: `How long does the drive from ${origin.name} to ${destination.name} take?`,
