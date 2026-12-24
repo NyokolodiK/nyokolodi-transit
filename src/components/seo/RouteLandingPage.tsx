@@ -25,7 +25,7 @@ import Button from "@/components/ui/Button";
 import BookingModal from "@/components/booking/BookingModal";
 import { SITE } from "@/lib/site";
 import { routeWhatsAppLink } from "@/lib/messages";
-import { isVehicleAvailable, type VehicleId } from "@/lib/rates";
+import { isVehicleAvailable, type VehicleTierId } from "@/lib/pricing";
 import type { RouteContent } from "@/lib/route-content";
 import {
   Breadcrumb,
@@ -58,11 +58,12 @@ export default function RouteLandingPage({
   breadcrumbs,
 }: RouteLandingPageProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [bookingVehicle, setBookingVehicle] = useState<VehicleId>("sedan");
+  const [bookingVehicle, setBookingVehicle] =
+    useState<VehicleTierId>("suzuki_dzire");
   const { origin, destination, distanceKm, travelMinutes } = route;
-  const showH6Gt = isVehicleAvailable("h6-gt");
-  const showMinibus = isVehicleAvailable("minibus");
-  const openBooking = (vehicle: VehicleId = "sedan") => {
+  const showH6Gt = isVehicleAvailable("haval_h6_gt");
+  const showMinibus = isVehicleAvailable("group_shuttle");
+  const openBooking = (vehicle: VehicleTierId = "suzuki_dzire") => {
     setBookingVehicle(vehicle);
     setBookingOpen(true);
   };
@@ -237,7 +238,7 @@ export default function RouteLandingPage({
             capacity="1 - 4 passengers"
             price={route.sedan.display}
             highlight={false}
-            onBook={() => openBooking("sedan")}
+            onBook={() => openBooking("suzuki_dzire")}
           />
           {showH6Gt && (
             <FareCard
@@ -246,7 +247,7 @@ export default function RouteLandingPage({
               price={route.h6gt.display}
               highlight
               badgeLabel="Luxury"
-              onBook={() => openBooking("h6-gt")}
+              onBook={() => openBooking("haval_h6_gt")}
             />
           )}
           {showMinibus && (
@@ -255,15 +256,18 @@ export default function RouteLandingPage({
               capacity="5 - 14 passengers"
               price={route.minibus.display}
               highlight
-              onBook={() => openBooking("minibus")}
+              onBook={() => openBooking("group_shuttle")}
             />
           )}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Estimates cover your full door-to-door journey. Tolls and parking are
-          excluded. Intercity trips include a R50 fixed fee plus R0.50/km.
-          After-hours pickups (22:00 - 05:59) carry a 15% surcharge, shown
-          before you confirm.
+          Estimates cover your full door-to-door journey.{" "}
+          {route.corridor
+            ? "Fixed Centurion airport fares include tolls; parking is excluded."
+            : "Tolls and parking are excluded."}{" "}
+          After-hours pickups (20:00 - 05:30) carry a 15% surcharge, public
+          holidays 25% and peak festive dates 35% — only the highest single
+          surcharge applies, shown before you confirm.
         </p>
       </section>
 

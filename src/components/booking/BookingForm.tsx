@@ -22,9 +22,9 @@ import {
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
-  VehicleId,
+  type VehicleTierId,
   isVehicleAvailable,
-} from "@/lib/rates";
+} from "@/lib/pricing";
 import { findRouteForTrip } from "@/lib/routes";
 import {
   BookingSummary,
@@ -60,7 +60,7 @@ export interface BookingFormValues {
   pickupTime: string;
   passengers: string;
   luggage: string;
-  vehicle: VehicleId;
+  vehicle: VehicleTierId;
   name: string;
   phone: string;
   email: string;
@@ -72,7 +72,7 @@ interface BookingFormProps {
   initialService: string;
   initialPickup: string;
   initialDropoff: string;
-  initialVehicle: VehicleId;
+  initialVehicle: VehicleTierId;
   onSuccess: (summary: BookingSummary) => void;
 }
 
@@ -82,7 +82,7 @@ interface DistanceEndpoint {
 }
 
 const MINIBUS_AVAILABLE = AVAILABLE_VEHICLES.some(
-  (vehicle) => vehicle.id === "minibus"
+  (vehicle) => vehicle.id === "group_shuttle"
 );
 
 const PASSENGER_OPTIONS = MINIBUS_AVAILABLE
@@ -93,7 +93,7 @@ function createDefaultValues(
   service: string,
   pickup: string,
   dropoff: string,
-  vehicle: VehicleId
+  vehicle: VehicleTierId
 ): BookingFormValues {
   const presetRoute = findRouteForTrip(pickup, dropoff);
   return {
@@ -258,6 +258,7 @@ export default function BookingForm({
     deadheadDistanceKm: values.deadheadDistanceKm,
     distanceKm: values.distanceKm,
     charterHours: values.charterHours,
+    pickupDate: values.pickupDate,
     pickupTime: values.pickupTime,
   });
 
@@ -266,12 +267,12 @@ export default function BookingForm({
   useEffect(() => {
     const currentVehicle = getValues("vehicle");
     if (Number(passengers) > 4) {
-      const vehicle: VehicleId = "minibus";
+      const vehicle: VehicleTierId = "group_shuttle";
       setValue(
         "vehicle",
         isVehicleAvailable(vehicle) ? vehicle : DEFAULT_VEHICLE
       );
-    } else if (currentVehicle === "minibus") {
+    } else if (currentVehicle === "group_shuttle") {
       setValue("vehicle", DEFAULT_VEHICLE);
     }
   }, [passengers, getValues, setValue]);
@@ -310,6 +311,9 @@ export default function BookingForm({
       luggage: Number(data.luggage),
       vehicle: fare.vehicleRate.label,
       distanceKm,
+      tripDistanceKm: fare.isCharter ? undefined : fare.tripDistanceKm,
+      approachDistanceKm: fare.isCharter ? undefined : fare.approachDistanceKm,
+      breakdown: fare.breakdown,
       hours,
       fare: fare.display,
       paymentMethod: data.paymentMethod,
@@ -657,7 +661,11 @@ export default function BookingForm({
         </fieldset>
       </div>
 
-      <FareSummary display={fare.display} explanation={fare.explanation} />
+      <FareSummary
+        display={fare.display}
+        explanation={fare.explanation}
+        tollsIncluded={fare.tollsIncluded}
+      />
 
       {error && <Alert>{error}</Alert>}
 

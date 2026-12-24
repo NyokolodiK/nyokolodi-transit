@@ -1,13 +1,16 @@
 import { PaymentMethod } from "./payment";
 import {
-  VEHICLES,
-  VehicleId,
+  DEFAULT_VEHICLE,
+  VEHICLE_TIERS,
+  buildPickupDateTime,
   calculateCharterFare,
-  calculateTransferFare,
+  calculateQuote,
+  formatCustomerExplanation,
+  formatInternalBreakdown,
   formatZAR,
-  INTERCITY_SURCHARGE,
-  SURCHARGES,
-} from "./rates";
+  type VehicleTierConfig,
+  type VehicleTierId,
+} from "./pricing";
 import { findRouteForTrip } from "./routes";
 
 export const SERVICE_CATEGORIES = [
@@ -36,84 +39,96 @@ export function normalizeService(service: string): ServiceId {
 
 export interface FareValues {
   service: string;
-  vehicle: VehicleId;
+  vehicle: VehicleTierId;
   pickup?: string;
   dropoff?: string;
   deadheadDistanceKm?: string;
   distanceKm: string;
   charterHours: string;
+  pickupDate?: string;
   pickupTime: string;
+  isRoundTrip?: boolean;
+  waitingMinutes?: number;
+  tollsZar?: number;
 }
 
 export interface FareResult {
   isCharter: boolean;
-  vehicleRate: (typeof VEHICLES)[VehicleId];
+  vehicleRate: VehicleTierConfig;
+  /** Total chargeable distance (trip + approach) for internal storage. */
   distanceKm: number;
+  tripDistanceKm: number;
+  approachDistanceKm: number;
   billableHours: number;
   total: number;
   display: string;
   explanation: string;
+  /** Detailed internal breakdown for staff notifications only. */
+  breakdown: string;
+  tollsIncluded: boolean;
 }
 
 /**
  * Pure fare resolver shared by the booking form and its live preview.
- * Transfer: max(minimum, km x rate) (+ after-hours surcharge).
- * Charter: billable hours x hourly rate.
+ * Transfers use the deterministic quote engine; charters use billable hours.
  */
 export function resolveFare(values: FareValues): FareResult {
-  const vehicle = (values.vehicle ?? "sedan") as VehicleId;
-  const vehicleRate = VEHICLES[vehicle];
+  const vehicle = values.vehicle ?? DEFAULT_VEHICLE;
+  const vehicleRate = VEHICLE_TIERS[vehicle] ?? VEHICLE_TIERS[DEFAULT_VEHICLE];
   const isCharter = values.service === "hourly";
-  const tripDistanceKm = Number(values.distanceKm) || 0;
-  const deadheadDistanceKm = Number(values.deadheadDistanceKm) || 0;
-  const distanceKm = tripDistanceKm + deadheadDistanceKm;
-  const hours = Number(values.charterHours) || 0;
-  const route = findRouteForTrip(values.pickup, values.dropoff);
-  const isIntercity =
-    values.service === "intercity" ||
-    (route !== null && route.origin.region !== route.destination.region);
+  const tripDistanceKm = Math.max(0, Number(values.distanceKm) || 0);
+  const approachDistanceKm = Math.max(
+    0,
+    Number(values.deadheadDistanceKm) || 0
+  );
+  const hours = Math.max(0, Number(values.charterHours) || 0);
 
-  const transferFare = calculateTransferFare({
-    distanceKm,
-    deadheadDistanceKm,
-    vehicle,
-    pickupTime: values.pickupTime,
-    intercity: isIntercity,
-  });
-  const charterFare = calculateCharterFare({ hours, vehicle });
-  const total = isCharter ? charterFare.total : transferFare.total;
-
-  let explanation: string;
   if (isCharter) {
-    explanation = `${charterFare.billableHours} hr${
+    const charterFare = calculateCharterFare({ hours, vehicle });
+    const explanation = `${charterFare.billableHours} hr${
       charterFare.billableHours === 1 ? "" : "s"
     } × ${formatZAR(charterFare.hourlyRate)}/hr`;
-  } else {
-    const parts = [`${tripDistanceKm} km trip`];
-    if (transferFare.minimumApplied) {
-      parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
-    }
-    if (transferFare.intercityFee > 0) {
-      parts.push(
-        `incl. ${formatZAR(transferFare.intercityFee)} intercity fee (${formatZAR(
-          INTERCITY_SURCHARGE.fixedFee
-        )} + ${formatZAR(INTERCITY_SURCHARGE.perKm)}/km)`
-      );
-    }
-    if (transferFare.afterHours) {
-      parts.push(`incl. ${SURCHARGES.afterHoursPercent}% after-hours`);
-    }
-    explanation = parts.join(" · ");
+    return {
+      isCharter,
+      vehicleRate,
+      distanceKm: tripDistanceKm + approachDistanceKm,
+      tripDistanceKm,
+      approachDistanceKm,
+      billableHours: charterFare.billableHours,
+      total: charterFare.total,
+      display: formatZAR(charterFare.total),
+      explanation,
+      breakdown: `Charter: ${charterFare.billableHours} hrs × ${formatZAR(
+        charterFare.hourlyRate
+      )}/hr = ${formatZAR(charterFare.total)}`,
+      tollsIncluded: false,
+    };
   }
+
+  const route = findRouteForTrip(values.pickup, values.dropoff);
+  const quote = calculateQuote({
+    vehicle,
+    corridor: route?.corridor ?? null,
+    tripDistanceKm,
+    approachDistanceKm,
+    pickupDateTime: buildPickupDateTime(values.pickupDate, values.pickupTime),
+    isRoundTrip: values.isRoundTrip,
+    waitingMinutes: values.waitingMinutes,
+    tollsZar: values.tollsZar,
+  });
 
   return {
     isCharter,
     vehicleRate,
-    distanceKm,
-    billableHours: charterFare.billableHours,
-    total,
-    display: formatZAR(total),
-    explanation,
+    distanceKm: tripDistanceKm + approachDistanceKm,
+    tripDistanceKm,
+    approachDistanceKm,
+    billableHours: 0,
+    total: quote.totalRoundedZar,
+    display: formatZAR(quote.totalRoundedZar),
+    explanation: formatCustomerExplanation(quote),
+    breakdown: formatInternalBreakdown(quote),
+    tollsIncluded: Boolean(quote.corridor),
   };
 }
 

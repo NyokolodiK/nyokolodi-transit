@@ -59,28 +59,47 @@ records, and `004_booking_dispatch_status.sql` to track new bookings as awaiting
 dispatch confirmation instead of treating cash requests as already confirmed.
 
 ### Pricing
-Distance-based pricing lives in **one file**: `src/lib/rates.ts`. The fare is:
-
-```
-total = max(minimum, distanceKm × ratePerKm)
-      + intercity fee (when applicable)
-      + after-hours surcharge (when applicable)
-```
+Pricing lives in **one pure module**: `src/lib/pricing/` (`config.ts` for the
+typed configuration, `holidays.ts` for SA public holidays, `calculateQuote.ts`
+for the deterministic quote engine, plus date/format helpers). No database or
+network calls are made while calculating a fare. Every consumer — booking
+form, route pages, AI chat, WhatsApp assistant and emails — uses the same
+engine.
 
 | Vehicle | Rate / km | Minimum fare | Day charter |
 |---|---|---|---|
-| Suzuki Dzire (sedan, 1–4 pax) | R11.50 | R350 | R400/hr (2-hr min) |
-| Haval H6 GT (luxury SUV, 1–4 pax) | R14 | R350 | R400/hr (2-hr min) |
+| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 (covers 32 km) | R400/hr (2-hr min) |
+| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 (covers 42 km) | R400/hr (2-hr min) |
 | Group Shuttle (minibus, 5–14 pax) | R16 | R550 | R500/hr (2-hr min) |
 
-- **Intercity fee:** R50 fixed + R0.50/km for cross-region routes or bookings
-  marked as Intercity.
-- **After-hours surcharge:** +15% for pickups between 22:00 and 05:59.
-- Day-charter bookings are billed per hour instead of per km.
-- Tolls and parking are excluded from the estimate.
+**Fixed airport corridors** (all-inclusive, tolls included, parking excluded):
 
-Edit `VEHICLES`, `INTERCITY_SURCHARGE`, and `SURCHARGES` in `src/lib/rates.ts`
-to change any rate.
+| Corridor | Suzuki Dzire | Haval H6 GT |
+|---|---|---|
+| Centurion ↔ OR Tambo | R590 | R790 |
+| Centurion ↔ Lanseria | R650 | R850 |
+
+- **Out-of-area pickups:** the first 20 km from the Centurion hub is free;
+  further approach distance is R6.50/km (including inbound airport pickups).
+- **Long one-way trips:** over 100 km without a booked return or return load
+  carries a 50% empty-return fee based on trip distance.
+- **Return trips:** 10% off the return leg only, never below the vehicle's
+  minimum fare.
+- **Wait-and-return:** genuine waits of 2 hours or more are billed as a return
+  trip plus waiting from the first 30-minute block (no free allowance).
+- **Waiting:** R200/hour in started 30-minute blocks (R100 each) after 30
+  minutes free (45 minutes for airport arrivals).
+- **Time surcharges:** after-hours 20:00–05:30 SAST +15% (capped at R120 on
+  fixed airport corridors); SA public holidays +25%; peak festive 25–26
+  December and 1 January +35%. Only the highest single surcharge applies.
+- **Tolls:** included on fixed airport corridor fares; custom-route tolls are
+  passed through. Parking is always excluded.
+- **Rounding:** components are exact to the cent; only the final total is
+  rounded to the nearest R10 (half-up), with the adjustment shown.
+- Day-charter bookings are billed per hour instead of per km.
+
+Edit the typed rates, corridors, surcharges and guardrails in
+`src/lib/pricing/config.ts` to change pricing.
 
 ### Address lookup & auto distance (Google Maps)
 The booking form's pickup/drop-off fields offer **address autocomplete** (via
@@ -125,7 +144,7 @@ about services, routes and pricing, and helps visitors request a booking.
   retired for new keys. When no key is set, the widget shows a WhatsApp
   fallback instead of failing.
 - **Grounded:** the system prompt in `src/lib/ai/knowledge.ts` is generated at
-  runtime from the real repo data (`rates.ts`, `routes.ts`, `booking.ts`,
+  runtime from the real repo data (`pricing/`, `routes.ts`, `booking.ts`,
   `site.ts`), so prices, routes and policies stay in sync automatically.
 - **Endpoint:** `POST /api/chat` streams Gemini responses as plain text with a
   small in-memory per-IP rate limit.
@@ -134,8 +153,8 @@ about services, routes and pricing, and helps visitors request a booking.
   submits through the existing `/api/booking` pipeline (same emails as the
   forms). Nothing is sent without the visitor pressing **Confirm**.
 - **Live fare estimate:** when the pickup and drop-off match a served route,
-  the confirmation card shows the distance and fare from `rates.ts` - the
-  model never invents prices.
+  the confirmation card shows the distance and fare from the pricing engine -
+  the model never invents prices.
 
 ### WhatsApp AI Assistant (optional)
 The same assistant ("Nyoks") can answer on WhatsApp through the Meta
@@ -231,7 +250,7 @@ nyokolodi-transit/
 │   ├── emails/           # React Email notification + confirmation templates
 │   └── lib/
 │       ├── ai/           # Chat protocol, knowledge prompt, Gemini & fare helpers
-│       ├── rates.ts      # Fare config + calculation helpers
+│       ├── pricing/      # Typed pricing config, SA holidays, quote engine
 │       ├── routes.ts     # Service locations & programmatic routes
 │       ├── site.ts       # Business contact details
 │       ├── whatsapp.ts   # WhatsApp Cloud API client & webhook parsing

@@ -97,9 +97,9 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
       />
 
       <Text style={note}>
-        The fare above is a guide. Final pricing is confirmed before your trip
-        and may vary with waiting time, extra stops, tolls or after-hours
-        service.
+        The fare above is an all-in estimate for your trip. Final pricing is
+        confirmed before your trip and may vary with waiting time, extra stops,
+        tolls where applicable, or after-hours service.
       </Text>
 
       <Section>

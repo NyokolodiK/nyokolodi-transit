@@ -16,11 +16,11 @@ import {
   Wind,
   Check,
 } from "lucide-react";
-import { VEHICLES, formatZAR } from "@/lib/rates";
-import type { VehicleId } from "@/lib/rates";
+import { VEHICLE_TIERS, formatZAR } from "@/lib/pricing";
+import type { VehicleTierId } from "@/lib/pricing";
 
 interface FleetSectionProps {
-  onBookRideClick: (vehicle: VehicleId) => void;
+  onBookRideClick: (vehicle: VehicleTierId) => void;
 }
 
 export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
@@ -99,7 +99,7 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
         { label: "Passengers", value: "Up to 4 Passengers", icon: <Users className="w-4 h-4 text-[#146C36]" /> },
         { label: "Comfort", value: "Premium SUV Cabin", icon: <Wind className="w-4 h-4 text-[#146C36]" /> },
         { label: "Best For", value: "Executive & Intercity", icon: <RouteIcon className="w-4 h-4 text-[#146C36]" /> },
-        { label: "Rate", value: `${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`, icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
+        { label: "Rate", value: `${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`, icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
       ]
     : specs;
   const features = [
@@ -223,8 +223,8 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
                 </h3>
                 <p className="text-xs sm:text-sm font-semibold text-emerald-800 mt-1">
                   {isH6Gt
-                    ? `Luxury comfort · ${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`
-                    : `Comfortable · Fuel Efficient · ${formatZAR(VEHICLES.sedan.ratePerKm)}/km`}
+                    ? `Luxury comfort · ${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`
+                    : `Comfortable · Fuel Efficient · ${formatZAR(VEHICLE_TIERS.suzuki_dzire.baseRatePerKm)}/km`}
                 </p>
 
                 <p className="text-xs sm:text-sm text-gray-600 mt-4 leading-relaxed">
@@ -275,13 +275,15 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
               {/* Book CTA */}
               <div className="mt-8 pt-6 border-t border-gray-100">
                 <button
-                  onClick={() => onBookRideClick(isH6Gt ? "h6-gt" : "sedan")}
+                  onClick={() =>
+                    onBookRideClick(isH6Gt ? "haval_h6_gt" : "suzuki_dzire")
+                  }
                   className="w-full bg-[#0E4D25] hover:bg-[#083E1A] text-white py-3.5 rounded-full font-semibold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 group active:scale-95"
                 >
                   <Zap className="w-4 h-4 text-emerald-300" />
                   <span>
                     {isH6Gt
-                      ? `Book Haval H6 GT · ${formatZAR(VEHICLES["h6-gt"].ratePerKm)}/km`
+                      ? `Book Haval H6 GT · ${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`
                       : "Book Suzuki Dzire"}
                   </span>
                 </button>

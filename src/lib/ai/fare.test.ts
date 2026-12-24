@@ -17,7 +17,7 @@ test("findRouteForTrip returns null for unknown places", () => {
   assert.equal(findRouteForTrip("", "OR Tambo"), null);
 });
 
-test("estimateDirectiveFare prices a known transfer route", () => {
+test("estimateDirectiveFare prices a known airport corridor route", () => {
   const estimate = estimateDirectiveFare({
     kind: "booking",
     service: "Airport Transfer",
@@ -29,11 +29,13 @@ test("estimateDirectiveFare prices a known transfer route", () => {
 
   assert.ok(estimate);
   assert.ok((estimate?.distanceKm ?? 0) > 0);
-  assert.ok((estimate?.total ?? 0) >= 350);
-  assert.match(estimate?.display ?? "", /^R /);
+  assert.equal(estimate?.total, 590);
+  assert.equal(estimate?.display, "R 590");
+  assert.match(estimate?.explanation ?? "", /Fixed airport fare/);
+  assert.match(estimate?.explanation ?? "", /tolls included/);
 });
 
-test("estimateDirectiveFare includes Centurion-to-pickup distance without exposing it in the quote breakdown", () => {
+test("estimateDirectiveFare includes inbound out-of-zone pickup cost without exposing it in the explanation", () => {
   const route = findRouteForTrip("OR Tambo", "Centurion");
   const estimate = estimateDirectiveFare({
     kind: "booking",
@@ -45,10 +47,11 @@ test("estimateDirectiveFare includes Centurion-to-pickup distance without exposi
 
   assert.ok(route && estimate);
   assert.equal(estimate?.distanceKm, route?.chargeableDistanceKm);
-  assert.equal(estimate?.explanation, `${route?.distanceKm} km trip`);
+  assert.equal(estimate?.total, 730);
+  assert.equal(estimate?.explanation, "Fixed airport fare · tolls included");
   assert.doesNotMatch(
     estimate?.explanation ?? "",
-    /positioning|Centurion to pickup|discount/i
+    /positioning|Centurion to pickup|discount|approach/i
   );
 });
 
@@ -67,6 +70,8 @@ test("estimateDirectiveFare applies the after-hours surcharge", () => {
   });
 
   assert.ok(day && night);
+  assert.equal(day?.total, 590);
+  assert.equal(night?.total, 680);
   assert.ok((night?.total ?? 0) > (day?.total ?? 0));
 });
 
@@ -100,14 +105,15 @@ test("estimateDirectiveFare ignores quote directives", () => {
   );
 });
 
-test("normalizeVehicleId maps fleet names to their vehicle IDs", () => {
-  assert.equal(normalizeVehicleId("Group Shuttle (Minibus)"), "minibus");
-  assert.equal(normalizeVehicleId("Haval H6 GT"), "h6-gt");
-  assert.equal(normalizeVehicleId("Suzuki Dzire"), "sedan");
-  assert.equal(normalizeVehicleId(undefined), "sedan");
+test("normalizeVehicleId maps fleet names to their vehicle tier IDs", () => {
+  assert.equal(normalizeVehicleId("Group Shuttle (Minibus)"), "group_shuttle");
+  assert.equal(normalizeVehicleId("Haval H6 GT"), "haval_h6_gt");
+  assert.equal(normalizeVehicleId("Suzuki Dzire"), "suzuki_dzire");
+  assert.equal(normalizeVehicleId("sedan"), "suzuki_dzire");
+  assert.equal(normalizeVehicleId(undefined), "suzuki_dzire");
 });
 
-test("estimateDirectiveFare includes the intercity fee and H6 GT rate", () => {
+test("estimateDirectiveFare prices long one-way custom trips with the H6 GT rate and empty return", () => {
   const estimate = estimateDirectiveFare({
     kind: "booking",
     service: "Intercity Transfer",
@@ -118,6 +124,7 @@ test("estimateDirectiveFare includes the intercity fee and H6 GT rate", () => {
   });
 
   assert.ok(estimate);
-  assert.match(estimate?.explanation ?? "", /intercity fee/);
-  assert.ok((estimate?.total ?? 0) > (estimate?.distanceKm ?? 0) * 14);
+  assert.equal(estimate?.total, 3740);
+  assert.equal(estimate?.explanation, "161 km trip");
+  assert.doesNotMatch(estimate?.explanation ?? "", /intercity fee|empty return/i);
 });

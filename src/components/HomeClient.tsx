@@ -12,7 +12,7 @@ import ContactSection from "@/components/contact/ContactSection";
 import Footer from "@/components/Footer";
 import BookingModal from "@/components/booking/BookingModal";
 import QuoteModal from "@/components/quote/QuoteModal";
-import { DEFAULT_VEHICLE, VehicleId } from "@/lib/rates";
+import { DEFAULT_VEHICLE, type VehicleTierId } from "@/lib/pricing";
 
 interface HomeClientProps {
   popularRoutes: ReactNode;
@@ -26,13 +26,14 @@ export default function HomeClient({ popularRoutes }: HomeClientProps) {
   const [bookingPickup, setBookingPickup] = useState("");
   const [bookingDropoff, setBookingDropoff] = useState("");
   const [bookingService, setBookingService] = useState("airport");
-  const [bookingVehicle, setBookingVehicle] = useState<VehicleId>(DEFAULT_VEHICLE);
+  const [bookingVehicle, setBookingVehicle] =
+    useState<VehicleTierId>(DEFAULT_VEHICLE);
 
   const handleOpenBooking = (
     pickup: string = "",
     dropoff: string = "",
     service: string = "airport",
-    vehicle: VehicleId = DEFAULT_VEHICLE
+    vehicle: VehicleTierId = DEFAULT_VEHICLE
   ) => {
     setBookingPickup(pickup);
     setBookingDropoff(dropoff);

@@ -1,36 +1,43 @@
 import { findRouteForTrip, ROUTES } from "../routes";
 import {
-  SURCHARGES,
-  VEHICLES,
+  DEFAULT_VEHICLE,
+  VEHICLE_TIERS,
+  buildPickupDateTime,
   calculateCharterFare,
-  calculateTransferFare,
+  calculateQuote,
+  formatCustomerExplanation,
+  formatInternalBreakdown,
   formatZAR,
-  type VehicleId,
-} from "../rates";
+  type VehicleTierId,
+} from "../pricing";
 import type { ChatDirective } from "./protocol";
 
 export interface FareEstimate {
   distanceKm?: number;
+  tripDistanceKm?: number;
+  approachDistanceKm?: number;
   hours?: number;
   total: number;
   display: string;
   explanation: string;
+  vehicleLabel: string;
+  breakdown?: string;
   routeSlug?: string;
 }
 
-export function normalizeVehicleId(value?: string): VehicleId {
+export function normalizeVehicleId(value?: string): VehicleTierId {
   const normalized = (value ?? "").toLowerCase();
   if (
     normalized.includes("h6") ||
     normalized.includes("haval") ||
     normalized.includes("gt")
   ) {
-    return "h6-gt";
+    return "haval_h6_gt";
   }
   if (normalized.includes("mini") || normalized.includes("group")) {
-    return "minibus";
+    return "group_shuttle";
   }
-  return "sedan";
+  return DEFAULT_VEHICLE;
 }
 
 export { findRouteForTrip };
@@ -46,8 +53,8 @@ function isCharterService(service?: string): boolean {
 
 /**
  * Server-side fare estimate for an AI booking directive. The model never
- * invents prices: when the trip matches a known route the same rate card as
- * the booking form is applied, otherwise the caller falls back to
+ * invents prices: when the trip matches a known route the same pricing engine
+ * as the booking form is applied, otherwise the caller falls back to
  * "To be confirmed".
  */
 export function estimateDirectiveFare(
@@ -56,6 +63,7 @@ export function estimateDirectiveFare(
   if (directive.kind !== "booking") return null;
 
   const vehicle = normalizeVehicleId(directive.vehicle);
+  const vehicleRate = VEHICLE_TIERS[vehicle];
 
   if (isCharterService(directive.service)) {
     const fare = calculateCharterFare({ hours: 0, vehicle });
@@ -66,38 +74,37 @@ export function estimateDirectiveFare(
       explanation: `${fare.billableHours} hour minimum × ${formatZAR(
         fare.hourlyRate
       )}/hr`,
+      vehicleLabel: vehicleRate.label,
+      breakdown: `Charter: ${fare.billableHours} hrs × ${formatZAR(
+        fare.hourlyRate
+      )}/hr = ${formatZAR(fare.total)}`,
     };
   }
 
   const route = findRouteForTrip(directive.pickup, directive.dropoff);
   if (!route) return null;
 
-  const fare = calculateTransferFare({
-    distanceKm: route.chargeableDistanceKm,
-    deadheadDistanceKm: route.deadheadDistanceKm,
+  const quote = calculateQuote({
     vehicle,
-    pickupTime: directive.time,
-    intercity:
-      route.origin.region !== route.destination.region ||
-      (directive.service ?? "").toLowerCase().includes("intercity"),
+    corridor: route.corridor,
+    tripDistanceKm: route.distanceKm,
+    approachDistanceKm: route.deadheadDistanceKm,
+    pickupDateTime: buildPickupDateTime(directive.date, directive.time),
+    trip: {
+      origin: route.origin.name,
+      destination: route.destination.name,
+    },
   });
-  const vehicleRate = VEHICLES[vehicle];
-  const parts = [`${route.distanceKm} km trip`];
-  if (fare.minimumApplied) {
-    parts.push(`minimum ${formatZAR(vehicleRate.minimumFare)} applied`);
-  }
-  if (fare.intercityFee > 0) {
-    parts.push(`incl. ${formatZAR(fare.intercityFee)} intercity fee`);
-  }
-  if (fare.afterHours) {
-    parts.push(`incl. ${SURCHARGES.afterHoursPercent}% after-hours`);
-  }
 
   return {
     distanceKm: route.chargeableDistanceKm,
-    total: fare.total,
-    display: formatZAR(fare.total),
-    explanation: parts.join(" · "),
+    tripDistanceKm: route.distanceKm,
+    approachDistanceKm: route.deadheadDistanceKm,
+    total: quote.totalRoundedZar,
+    display: formatZAR(quote.totalRoundedZar),
+    explanation: formatCustomerExplanation(quote),
+    vehicleLabel: vehicleRate.label,
+    breakdown: formatInternalBreakdown(quote),
     routeSlug: route.slug,
   };
 }

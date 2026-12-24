@@ -1,12 +1,11 @@
 import { SITE } from "@/lib/site";
 import {
   AVAILABLE_VEHICLES,
-  INTERCITY_SURCHARGE,
-  SURCHARGES,
+  PRICING_CONFIG,
+  VEHICLE_TIERS,
   formatZAR,
   isVehicleAvailable,
-  VEHICLES,
-} from "@/lib/rates";
+} from "@/lib/pricing";
 import { LOCATIONS, ROUTES, getPopularRoutes } from "@/lib/routes";
 import { SERVICE_LABELS } from "@/lib/booking";
 import { DIRECTIVE_PREFIX } from "./protocol";
@@ -17,8 +16,8 @@ function fleetFacts(): string {
   const lines = AVAILABLE_VEHICLES.map((vehicle) =>
     [
       `- ${vehicle.label}: seats ${vehicle.seats}`,
-      `transfers at ${formatZAR(vehicle.ratePerKm)}/km with a ${formatZAR(
-        vehicle.minimumFare
+      `transfers at ${formatZAR(vehicle.baseRatePerKm)}/km with a ${formatZAR(
+        vehicle.minFare
       )} minimum`,
       `day charter at ${formatZAR(vehicle.charterPerHour)}/hour with a ${
         vehicle.charterMinimumHours
@@ -26,9 +25,9 @@ function fleetFacts(): string {
     ].join(" · ")
   );
 
-  if (isVehicleAvailable("minibus")) {
+  if (isVehicleAvailable("group_shuttle")) {
     lines.push(
-      `- ${VEHICLES.minibus.label}: seats ${VEHICLES.minibus.seats}, available on request.`
+      `- ${VEHICLE_TIERS.group_shuttle.label}: seats ${VEHICLE_TIERS.group_shuttle.seats}, available on request.`
     );
   } else {
     lines.push(
@@ -79,7 +78,7 @@ export function buildSystemPrompt(): string {
     "RULES",
     "- Answer ONLY from the VERIFIED FACTS below. If something is not covered, say you will confirm with the team and offer our WhatsApp number or phone line.",
     "- Never invent prices, journey times, vehicles, landmarks, toll amounts, discounts or guarantees.",
-    "- Quote fares as a single all-in estimate. Never mention internal positioning legs, discounts or fare formulas.",
+    "- Quote fares as a single all-in estimate. Never mention internal positioning legs, empty-return fees, discounts or fare formulas.",
     "- Never claim a booking is confirmed. A request is only confirmed by our team afterwards.",
     "- Do not discuss competitors.",
     "",
@@ -110,17 +109,18 @@ export function buildSystemPrompt(): string {
     "FLEET & PRICING",
     fleetFacts(),
     `- Transfers are charged per kilometre and use the greater of the distance charge or the minimum fare for the vehicle.`,
-    `- Listed route fares are all-in estimates for the door-to-door journey.`,
-    `- Intercity journeys include a ${formatZAR(
-      INTERCITY_SURCHARGE.fixedFee
-    )} fixed fee plus ${formatZAR(INTERCITY_SURCHARGE.perKm)} per kilometre.`,
-    `- A ${SURCHARGES.afterHoursPercent}% after-hours surcharge applies to pickups between ${String(
-      SURCHARGES.afterHoursStartHour
-    ).padStart(2, "0")}:00 and ${String(SURCHARGES.afterHoursEndHour).padStart(
+    `- Listed route fares are all-in estimates for the door-to-door journey. Airport transfers between Centurion and OR Tambo or Lanseria are fixed fares that include tolls.`,
+    `- Fixed airport fares apply from the Centurion hub; pickups outside the 20 km hub radius include an out-of-area pickup fee.`,
+    `- A ${PRICING_CONFIG.afterHoursPercent}% after-hours surcharge applies to pickups between ${String(
+      PRICING_CONFIG.afterHoursStartHour
+    ).padStart(2, "0")}:${String(PRICING_CONFIG.afterHoursStartMinute).padStart(
       2,
       "0"
-    )}:59.`,
-    "- Tolls and parking are not included in the estimate.",
+    )} and ${String(PRICING_CONFIG.afterHoursEndHour).padStart(2, "0")}:${String(
+      PRICING_CONFIG.afterHoursEndMinute
+    ).padStart(2, "0")}.`,
+    `- Public holidays carry a ${PRICING_CONFIG.publicHolidayPercent}% surcharge and peak festive dates (25-26 December and 1 January) ${PRICING_CONFIG.peakFestivePercent}%. Only the highest single surcharge applies; surcharges are never compounded.`,
+    "- Tolls are included on fixed airport transfers; tolls on custom routes and parking are excluded.",
     "- Payment methods: we accept Bank EFT (bank details and reference are sent with your confirmation so you can share Proof of Payment on WhatsApp) and Cash on pickup.",
     "- Airport pickups include flight monitoring and a meet-and-greet name board when a flight number is provided.",
     "",
@@ -136,9 +136,9 @@ export function buildSystemPrompt(): string {
     "WHEN YOU DO NOT KNOW",
     "- For anything not listed; such as refunds, cancellation terms, exact toll costs, invoicing or accessibility requirements; say our team will confirm the details and offer WhatsApp or the phone line.",
     `- For a route or suburb not listed above, share our sedan rate of ${formatZAR(
-      VEHICLES.sedan.ratePerKm
+      VEHICLE_TIERS.suzuki_dzire.baseRatePerKm
     )}/km with a ${formatZAR(
-      VEHICLES.sedan.minimumFare
+      VEHICLE_TIERS.suzuki_dzire.minFare
     )} minimum and offer an exact quote through the booking form or WhatsApp.`,
   ].join("\n");
 }
