@@ -30,8 +30,20 @@ export const SERVICE_LABELS: Record<string, string> = {
 };
 
 export function normalizeService(service: string): ServiceId {
-  const aliases: Record<string, ServiceId> = { events: "hourly" };
-  const normalized = (aliases[service] ?? service) as ServiceId;
+  const aliases: Record<string, ServiceId> = {
+    events: "hourly",
+    "day charter": "hourly",
+    hourly: "hourly",
+    "airport transfer": "airport",
+    airport: "airport",
+    "corporate shuttle": "corporate",
+    corporate: "corporate",
+    "intercity transfer": "intercity",
+    intercity: "intercity",
+    "shuttle transfer": "corporate",
+  };
+  const key = (service ?? "").trim().toLowerCase();
+  const normalized = (aliases[key] ?? key) as ServiceId;
   return SERVICE_CATEGORIES.some((category) => category.id === normalized)
     ? normalized
     : "airport";

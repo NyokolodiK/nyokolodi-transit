@@ -1,0 +1,197 @@
+import type { BookingDirective } from "./ai/protocol";
+import { normalizeVehicleId } from "./ai/fare";
+import {
+  DEFAULT_VEHICLE,
+  isVehicleAvailable,
+  type VehicleTierId,
+} from "./pricing";
+import {
+  DEFAULT_PAYMENT_METHOD,
+  normalizePaymentMethod,
+  type PaymentMethod,
+} from "./payment";
+import {
+  SERVICE_LABELS,
+  normalizeService,
+  resolveFare,
+  type FareResult,
+  type ServiceId,
+} from "./booking";
+import type { BookingNotification } from "./notification";
+
+/**
+ * Editable state for the structured Nyoks booking assistant. It mirrors the
+ * booking form fields, plus the internal positioning distance needed by the
+ * shared pricing engine.
+ */
+export interface ChatBookingDraft {
+  service: ServiceId;
+  pickup: string;
+  dropoff: string;
+  /** Internal: our drive from base to pickup. Never shown as an input. */
+  deadheadDistanceKm: string;
+  /** Driving distance calculated from Google Routes or a known route. */
+  distanceKm: string;
+  charterHours: string;
+  pickupDate: string;
+  pickupTime: string;
+  passengers: string;
+  luggage: string;
+  vehicle: VehicleTierId;
+  isRoundTrip: boolean;
+  paymentMethod: PaymentMethod;
+  name: string;
+  phone: string;
+  email: string;
+  flightNumber: string;
+}
+
+export type ChatBookingDraftErrors = Partial<
+  Record<keyof ChatBookingDraft, string>
+>;
+
+export function createChatBookingDraft(
+  overrides: Partial<ChatBookingDraft> = {}
+): ChatBookingDraft {
+  return {
+    service: "airport",
+    pickup: "",
+    dropoff: "",
+    deadheadDistanceKm: "0",
+    distanceKm: "",
+    charterHours: "4",
+    pickupDate: "",
+    pickupTime: "09:00",
+    passengers: "1",
+    luggage: "1",
+    vehicle: DEFAULT_VEHICLE,
+    isRoundTrip: false,
+    paymentMethod: DEFAULT_PAYMENT_METHOD,
+    name: "",
+    phone: "",
+    email: "",
+    flightNumber: "",
+    ...overrides,
+  };
+}
+
+export function draftFromDirective(
+  directive: BookingDirective
+): ChatBookingDraft {
+  const requestedVehicle = normalizeVehicleId(directive.vehicle);
+  const vehicle = isVehicleAvailable(requestedVehicle)
+    ? requestedVehicle
+    : DEFAULT_VEHICLE;
+  const passengers = Math.max(1, Math.round(Number(directive.passengers) || 1));
+
+  return createChatBookingDraft({
+    service: normalizeService(directive.service ?? "airport"),
+    pickup: directive.pickup ?? "",
+    dropoff: directive.dropoff ?? "",
+    pickupDate: directive.date ?? "",
+    pickupTime: directive.time || "09:00",
+    passengers: String(passengers),
+    luggage: String(
+      Math.max(0, Math.round(Number(directive.luggage) || 0))
+    ),
+    vehicle,
+    paymentMethod: normalizePaymentMethod(directive.paymentMethod),
+    name: directive.name ?? "",
+    phone: directive.phone ?? "",
+    email: directive.email ?? "",
+    flightNumber: directive.flightNumber ?? "",
+  });
+}
+
+export function validateChatBookingDraft(
+  draft: ChatBookingDraft
+): ChatBookingDraftErrors {
+  const errors: ChatBookingDraftErrors = {};
+
+  if (!draft.pickup.trim()) errors.pickup = "Pickup location is required";
+  if (!draft.dropoff.trim()) errors.dropoff = "Drop-off location is required";
+  if (!draft.pickupDate.trim()) errors.pickupDate = "Pickup date is required";
+  if (!draft.pickupTime.trim()) errors.pickupTime = "Pickup time is required";
+
+  if (draft.service === "hourly") {
+    if (!(Number(draft.charterHours) >= 1)) {
+      errors.charterHours = "Enter at least 1 hour";
+    }
+  } else {
+    const distanceKm = Number(draft.distanceKm);
+    if (!Number.isFinite(distanceKm) || distanceKm < 1) {
+      errors.distanceKm = "Enter the approximate trip distance";
+    }
+  }
+
+  if (!draft.name.trim()) errors.name = "Your name is required";
+  if (draft.phone.replace(/\D/g, "").length < 9) {
+    errors.phone = "Enter a valid phone number";
+  }
+  const email = draft.email.trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = "Enter a valid email address";
+  }
+
+  return errors;
+}
+
+/**
+ * Runs the shared deterministic pricing engine for the chat draft. Returns
+ * null until enough information is available for a meaningful estimate.
+ */
+export function resolveChatBookingFare(
+  draft: ChatBookingDraft
+): FareResult | null {
+  if (draft.service === "hourly") {
+    if (!(Number(draft.charterHours) >= 1)) return null;
+  } else if (!(Number(draft.distanceKm) >= 1)) {
+    return null;
+  }
+
+  return resolveFare({
+    service: draft.service,
+    vehicle: draft.vehicle,
+    pickup: draft.pickup,
+    dropoff: draft.dropoff,
+    deadheadDistanceKm: draft.deadheadDistanceKm,
+    distanceKm: draft.distanceKm,
+    charterHours: draft.charterHours,
+    pickupDate: draft.pickupDate,
+    pickupTime: draft.pickupTime,
+    isRoundTrip: draft.isRoundTrip,
+  });
+}
+
+export function buildChatBookingPayload(
+  draft: ChatBookingDraft,
+  fare: FareResult,
+  reference: string
+): BookingNotification {
+  const flightNumber =
+    draft.service === "airport" ? draft.flightNumber.trim() : "";
+
+  return {
+    type: "booking",
+    reference,
+    service: SERVICE_LABELS[draft.service] ?? draft.service,
+    pickup: draft.pickup.trim(),
+    dropoff: draft.dropoff.trim(),
+    date: draft.pickupDate,
+    time: draft.pickupTime,
+    passengers: Number(draft.passengers),
+    luggage: Number(draft.luggage),
+    vehicle: fare.vehicleRate.label,
+    distanceKm: fare.isCharter ? undefined : fare.distanceKm,
+    tripDistanceKm: fare.isCharter ? undefined : fare.tripDistanceKm,
+    approachDistanceKm: fare.isCharter ? undefined : fare.approachDistanceKm,
+    breakdown: fare.breakdown,
+    hours: fare.isCharter ? fare.billableHours : undefined,
+    fare: fare.display,
+    paymentMethod: draft.paymentMethod,
+    flightNumber: flightNumber || undefined,
+    name: draft.name.trim(),
+    phone: draft.phone.trim(),
+    email: draft.email.trim(),
+  };
+}
