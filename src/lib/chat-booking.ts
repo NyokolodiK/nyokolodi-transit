@@ -19,6 +19,7 @@ import {
 } from "./booking";
 import type { BookingNotification } from "./notification";
 import type { ChatBookingPrefill } from "./chat-events";
+import { findRouteForTrip } from "./routes";
 
 /**
  * Editable state for the structured Nyoks booking assistant. It mirrors the
@@ -116,6 +117,28 @@ export function draftFromPrefill(
       ? requestedVehicle
       : DEFAULT_VEHICLE,
   });
+}
+
+export interface ChatTripDistance {
+  distanceKm: string;
+  deadheadDistanceKm: string;
+}
+
+/**
+ * Published-route fallback used when the live distance service is unavailable
+ * or the address is not recognised. Returns null for custom addresses so the
+ * customer can enter an approximate distance.
+ */
+export function resolveKnownRouteDistance(
+  pickup: string,
+  dropoff: string
+): ChatTripDistance | null {
+  const route = findRouteForTrip(pickup.trim(), dropoff.trim());
+  if (!route) return null;
+  return {
+    distanceKm: String(route.distanceKm),
+    deadheadDistanceKm: String(route.deadheadDistanceKm),
+  };
 }
 
 export function validateChatBookingDraft(

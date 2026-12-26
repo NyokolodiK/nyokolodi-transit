@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
-import { Sparkles, X } from "lucide-react";
-import Button from "@/components/ui/Button";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Route as RouteIcon, Sparkles, X } from "lucide-react";
 import AddressInput, {
   type PlaceSelection,
 } from "@/components/ui/AddressInput";
+import Button from "@/components/ui/Button";
 import FareSummary from "@/components/booking/FareSummary";
 import Field from "@/components/ui/Field";
 import Input from "@/components/ui/Input";
+import { fetchDrivingDistance } from "@/lib/api/distance";
 import {
   SERVICE_CATEGORIES,
   SERVICE_LABELS,
@@ -17,6 +19,7 @@ import {
 import {
   buildChatBookingPayload,
   resolveChatBookingFare,
+  resolveKnownRouteDistance,
   validateChatBookingDraft,
   type ChatBookingDraft,
   type ChatBookingDraftErrors,
@@ -29,7 +32,7 @@ import {
   DEFAULT_VEHICLE,
   isVehicleAvailable,
 } from "@/lib/pricing";
-import { findRouteForTrip } from "@/lib/routes";
+import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 
@@ -51,6 +54,11 @@ const VEHICLE_SHORT_LABELS: Record<string, string> = {
   haval_h6_gt: "Haval H6 GT",
   group_shuttle: "Group Shuttle",
 };
+
+interface DistanceEndpoint {
+  address: string;
+  placeId?: string;
+}
 
 interface ChatBookingCardProps {
   initialDraft: ChatBookingDraft;
@@ -91,21 +99,30 @@ export default function ChatBookingCard({
   onClose,
   onSuccess,
 }: ChatBookingCardProps) {
-  const [draft, setDraft] = useState<ChatBookingDraft>(() => {
-    if (initialDraft.service === "hourly" || initialDraft.distanceKm) {
-      return initialDraft;
-    }
-    const route = findRouteForTrip(initialDraft.pickup, initialDraft.dropoff);
-    if (!route) return initialDraft;
-    return {
-      ...initialDraft,
-      distanceKm: String(route.distanceKm),
-      deadheadDistanceKm: String(route.deadheadDistanceKm),
-    };
-  });
+  const initialRouteDistance =
+    initialDraft.service !== "hourly" && !initialDraft.distanceKm
+      ? resolveKnownRouteDistance(initialDraft.pickup, initialDraft.dropoff)
+      : null;
+  const [draft, setDraft] = useState<ChatBookingDraft>(() =>
+    initialRouteDistance
+      ? { ...initialDraft, ...initialRouteDistance }
+      : initialDraft
+  );
   const [errors, setErrors] = useState<ChatBookingDraftErrors>({});
   const [error, setError] = useState("");
+  const [distanceStatus, setDistanceStatus] = useState<
+    "idle" | "loading" | "auto" | "route" | "error"
+  >(initialRouteDistance ? "route" : "idle");
+  const [distanceNote, setDistanceNote] = useState(
+    initialRouteDistance ? "Distance estimated from our published route." : ""
+  );
+
+  const queryClient = useQueryClient();
   const { submit, isSubmitting } = useNotificationSubmit();
+  const pickupPlaceIdRef = useRef<string | undefined>(undefined);
+  const dropoffPlaceIdRef = useRef<string | undefined>(undefined);
+  const autoLookupRef = useRef(false);
+  const lookupIdRef = useRef(0);
 
   const update = useCallback(
     <K extends keyof ChatBookingDraft>(
@@ -124,7 +141,117 @@ export default function ChatBookingCard({
     []
   );
 
+  const applyRouteFallback = useCallback((from: string, to: string) => {
+    const distance = resolveKnownRouteDistance(from, to);
+    if (distance) {
+      setDraft((previous) => ({ ...previous, ...distance }));
+      setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+      setDistanceStatus("route");
+      setDistanceNote("Distance estimated from our published route.");
+      return;
+    }
+    setDistanceStatus("error");
+    setDistanceNote(
+      "We couldn't calculate the distance automatically. Enter your approximate trip distance."
+    );
+  }, []);
+
+  const lookupDistance = useCallback(
+    async (origin: DistanceEndpoint, destination: DistanceEndpoint) => {
+      const lookupId = ++lookupIdRef.current;
+      const from = origin.address.trim();
+      const to = destination.address.trim();
+      if (!from || !to) {
+        setDistanceStatus("idle");
+        setDistanceNote("");
+        return;
+      }
+
+      setDistanceStatus("loading");
+      setDistanceNote("");
+
+      try {
+        const fetchDistance = (
+          routeOrigin: DistanceEndpoint,
+          routeDestination: DistanceEndpoint
+        ) => {
+          const routeFrom = routeOrigin.address.trim();
+          const routeTo = routeDestination.address.trim();
+          return queryClient.fetchQuery({
+            queryKey: [
+              "distance",
+              routeOrigin.placeId ?? routeFrom,
+              routeDestination.placeId ?? routeTo,
+            ],
+            queryFn: ({ signal }) =>
+              fetchDrivingDistance(
+                {
+                  origin: routeFrom,
+                  destination: routeTo,
+                  originPlaceId: routeOrigin.placeId,
+                  destinationPlaceId: routeDestination.placeId,
+                },
+                signal
+              ),
+            staleTime: 5 * 60_000,
+            retry: false,
+          });
+        };
+
+        const [deadheadDistanceKm, tripDistanceKm] = await Promise.all([
+          fetchDistance({ address: SITE.address }, origin),
+          fetchDistance(origin, destination),
+        ]);
+
+        if (lookupId !== lookupIdRef.current) return;
+
+        if (deadheadDistanceKm === null || tripDistanceKm === null) {
+          applyRouteFallback(from, to);
+          return;
+        }
+
+        if (tripDistanceKm < 1) {
+          setDistanceStatus("error");
+          setDistanceNote(
+            "Pickup and drop-off look like the same place. Please check your addresses."
+          );
+          return;
+        }
+
+        setDraft((previous) => ({
+          ...previous,
+          deadheadDistanceKm: String(deadheadDistanceKm),
+          distanceKm: String(tripDistanceKm),
+        }));
+        setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+        setDistanceStatus("auto");
+        setDistanceNote("Calculated from your addresses.");
+      } catch {
+        if (lookupId !== lookupIdRef.current) return;
+        applyRouteFallback(from, to);
+      }
+    },
+    [applyRouteFallback, queryClient]
+  );
+
+  // Deep-linked or AI-prefilled addresses should estimate immediately.
+  useEffect(() => {
+    if (autoLookupRef.current || initialDraft.service === "hourly") return;
+    const pickup = initialDraft.pickup.trim();
+    const dropoff = initialDraft.dropoff.trim();
+    if (!pickup || !dropoff) return;
+    autoLookupRef.current = true;
+    void lookupDistance(
+      { address: pickup, placeId: pickupPlaceIdRef.current },
+      { address: dropoff, placeId: dropoffPlaceIdRef.current }
+    );
+  }, [initialDraft.dropoff, initialDraft.pickup, initialDraft.service, lookupDistance]);
+
   const handleAddressChange = (kind: "pickup" | "dropoff", value: string) => {
+    lookupIdRef.current += 1;
+    if (kind === "pickup") pickupPlaceIdRef.current = undefined;
+    else dropoffPlaceIdRef.current = undefined;
+
     setDraft((previous) => ({
       ...previous,
       [kind]: value,
@@ -138,50 +265,65 @@ export default function ChatBookingCard({
       delete next.distanceKm;
       return next;
     });
+    setDistanceStatus("idle");
+    setDistanceNote("");
     setError("");
   };
 
   const handleAddressBlur = () => {
-    if (draft.service === "hourly" || draft.distanceKm) return;
-    const route = findRouteForTrip(draft.pickup, draft.dropoff);
-    if (!route) return;
-    setDraft((previous) => ({
-      ...previous,
-      distanceKm: String(route.distanceKm),
-      deadheadDistanceKm: String(route.deadheadDistanceKm),
-    }));
-    setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+    if (draft.service === "hourly") return;
+    if (
+      distanceStatus === "auto" ||
+      distanceStatus === "route" ||
+      distanceStatus === "loading"
+    ) {
+      return;
+    }
+    const pickup = draft.pickup.trim();
+    const dropoff = draft.dropoff.trim();
+    if (!pickup || !dropoff) return;
+    void lookupDistance(
+      { address: pickup, placeId: pickupPlaceIdRef.current },
+      { address: dropoff, placeId: dropoffPlaceIdRef.current }
+    );
   };
 
   const handlePlaceSelect = (
     kind: "pickup" | "dropoff",
     selection: PlaceSelection
   ) => {
+    if (kind === "pickup") pickupPlaceIdRef.current = selection.placeId;
+    else dropoffPlaceIdRef.current = selection.placeId;
+
     if (draft.service === "hourly") return;
-    const pickup = kind === "pickup" ? selection.description : draft.pickup;
-    const dropoff =
-      kind === "dropoff" ? selection.description : draft.dropoff;
-    const route = findRouteForTrip(pickup, dropoff);
-    if (!route) return;
-    setDraft((previous) => ({
-      ...previous,
-      distanceKm: String(route.distanceKm),
-      deadheadDistanceKm: String(route.deadheadDistanceKm),
-    }));
-    setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+
+    const self = { address: selection.description, placeId: selection.placeId };
+    const other =
+      kind === "pickup"
+        ? { address: draft.dropoff, placeId: dropoffPlaceIdRef.current }
+        : { address: draft.pickup, placeId: pickupPlaceIdRef.current };
+
+    const origin = kind === "pickup" ? self : other;
+    const destination = kind === "pickup" ? other : self;
+    if (origin.address.trim() && destination.address.trim()) {
+      void lookupDistance(origin, destination);
+    }
   };
 
   const handleServiceChange = (service: ServiceId) => {
+    lookupIdRef.current += 1;
     update("service", service);
-    if (service === "hourly" || draft.distanceKm) return;
-    const route = findRouteForTrip(draft.pickup, draft.dropoff);
-    if (route) {
-      setDraft((previous) => ({
-        ...previous,
-        distanceKm: String(route.distanceKm),
-        deadheadDistanceKm: String(route.deadheadDistanceKm),
-      }));
-      setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+    setDistanceStatus("idle");
+    setDistanceNote("");
+    if (service !== "hourly" && !draft.distanceKm) {
+      const pickup = draft.pickup.trim();
+      const dropoff = draft.dropoff.trim();
+      if (pickup && dropoff) {
+        void lookupDistance(
+          { address: pickup, placeId: pickupPlaceIdRef.current },
+          { address: dropoff, placeId: dropoffPlaceIdRef.current }
+        );
+      }
     }
   };
 
@@ -196,6 +338,11 @@ export default function ChatBookingCard({
   };
 
   const fare = resolveChatBookingFare(draft);
+  const showDistanceInput =
+    draft.service !== "hourly" &&
+    distanceStatus !== "auto" &&
+    distanceStatus !== "route" &&
+    distanceStatus !== "loading";
 
   const whatsAppHref = bookingEnquiryWhatsAppLink({
     service: SERVICE_LABELS[draft.service] ?? draft.service,
@@ -211,6 +358,11 @@ export default function ChatBookingCard({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+
+    if (distanceStatus === "loading") {
+      setError("Still calculating the distance — please wait a moment.");
+      return;
+    }
 
     const nextErrors = validateChatBookingDraft(draft);
     setErrors(nextErrors);
@@ -340,11 +492,31 @@ export default function ChatBookingCard({
               onChange={(event) => update("charterHours", event.target.value)}
             />
           </Field>
+        ) : distanceStatus === "loading" ? (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-[#FAFDFB] px-3 py-2.5 text-[11px] font-medium text-gray-600">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#146C36]" />
+            Calculating trip distance from your addresses...
+          </div>
+        ) : distanceStatus === "auto" || distanceStatus === "route" ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-[#FAFDFB] px-3 py-2.5">
+            <span className="flex items-center gap-2 text-[11px] font-medium text-gray-700">
+              <RouteIcon className="h-3.5 w-3.5 text-[#146C36]" />
+              {distanceStatus === "auto"
+                ? "Trip distance"
+                : "Trip distance (estimated)"}
+            </span>
+            <span className="text-xs font-bold text-gray-900">
+              {draft.distanceKm} km
+            </span>
+          </div>
         ) : (
           <Field
             label="Trip distance (km)"
             error={errors.distanceKm}
-            hint="We prefill published routes automatically. Adjust the distance if needed."
+            hint={
+              distanceNote ||
+              "Select your addresses or enter an approximate distance."
+            }
           >
             <Input
               type="number"
@@ -352,7 +524,13 @@ export default function ChatBookingCard({
               step={1}
               placeholder="e.g. 45"
               value={draft.distanceKm}
-              onChange={(event) => update("distanceKm", event.target.value)}
+              onChange={(event) => {
+                update("distanceKm", event.target.value);
+                if (distanceStatus === "error") {
+                  setDistanceStatus("idle");
+                  setDistanceNote("");
+                }
+              }}
             />
           </Field>
         )}

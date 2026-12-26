@@ -7,8 +7,10 @@ import {
   draftFromDirective,
   draftFromPrefill,
   resolveChatBookingFare,
+  resolveKnownRouteDistance,
   validateChatBookingDraft,
 } from "./chat-booking";
+import { findRouteForTrip } from "./routes";
 import type { BookingDirective } from "./ai/protocol";
 
 const BOOKING_DIRECTIVE: BookingDirective = {
@@ -68,6 +70,28 @@ test("draftFromPrefill seeds route and fleet deep links safely", () => {
 
   const unavailable = draftFromPrefill({ vehicle: "group_shuttle" });
   assert.equal(unavailable.vehicle, "suzuki_dzire");
+});
+
+test("resolveKnownRouteDistance falls back to published route distances only", () => {
+  const expected = findRouteForTrip("Centurion", "OR Tambo Airport (JNB)");
+  assert.ok(expected);
+
+  const resolved = resolveKnownRouteDistance(
+    "Centurion",
+    "OR Tambo Airport (JNB)"
+  );
+  assert.deepEqual(resolved, {
+    distanceKm: String(expected?.distanceKm),
+    deadheadDistanceKm: String(expected?.deadheadDistanceKm),
+  });
+
+  assert.equal(
+    resolveKnownRouteDistance(
+      "12 Custom Street, Nowhere",
+      "99 Unknown Avenue, Somewhere"
+    ),
+    null
+  );
 });
 
 test("validateChatBookingDraft flags missing trip, contact and distance details", () => {
