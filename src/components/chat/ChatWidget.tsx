@@ -11,6 +11,16 @@ import { streamChatResponse, type ChatMessage } from "@/lib/api/chat";
 import { estimateDirectiveFare, type FareEstimate } from "@/lib/ai/fare";
 import { directiveToPayload, makeReference } from "@/lib/ai/payload";
 import type { ChatDirective } from "@/lib/ai/protocol";
+import {
+  draftFromDirective,
+  draftFromPrefill,
+  type ChatBookingDraft,
+} from "@/lib/chat-booking";
+import {
+  OPEN_CHAT_BOOKING_EVENT,
+  type ChatBookingPrefill,
+} from "@/lib/chat-events";
+import ChatBookingCard from "./ChatBookingCard";
 
 const ASSISTANT_NAME = "Nyoks";
 
@@ -71,6 +81,11 @@ export default function ChatWidget() {
   ]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<ChatDirective | null>(null);
+  const [bookingRequest, setBookingRequest] = useState<{
+    id: number;
+    mode: "quick" | "review";
+    draft: ChatBookingDraft;
+  } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState("");
 
@@ -102,7 +117,36 @@ export default function ChatWidget() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, pending, notice, isStreaming]);
+  }, [messages, pending, bookingRequest, notice, isStreaming]);
+
+  const openQuickBooking = useCallback(() => {
+    setPending(null);
+    setNotice(null);
+    setBookingRequest({
+      id: Date.now(),
+      mode: "quick",
+      draft: draftFromPrefill({}),
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleOpenBooking = (event: Event) => {
+      const detail =
+        (event as CustomEvent<ChatBookingPrefill>).detail ?? {};
+      setOpen(true);
+      setPending(null);
+      setNotice(null);
+      setError("");
+      setBookingRequest({
+        id: Date.now(),
+        mode: "quick",
+        draft: draftFromPrefill(detail),
+      });
+    };
+    window.addEventListener(OPEN_CHAT_BOOKING_EVENT, handleOpenBooking);
+    return () =>
+      window.removeEventListener(OPEN_CHAT_BOOKING_EVENT, handleOpenBooking);
+  }, []);
 
   useEffect(() => {
     return () => abortRef.current?.abort();
@@ -150,7 +194,17 @@ export default function ChatWidget() {
           copy[copy.length - 1] = { role: "assistant", content: result.text };
           return copy;
         });
-        if (result.directive) setPending(result.directive);
+        if (result.directive?.kind === "booking") {
+          setPending(null);
+          setBookingRequest({
+            id: Date.now(),
+            mode: "review",
+            draft: draftFromDirective(result.directive),
+          });
+        } else if (result.directive) {
+          setBookingRequest(null);
+          setPending(result.directive);
+        }
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
         setError(
@@ -188,6 +242,15 @@ export default function ChatWidget() {
     });
     setPending(null);
   }, [pending, submit]);
+
+  const handleBookingSuccess = useCallback((reference: string) => {
+    setBookingRequest(null);
+    setPending(null);
+    setNotice({
+      ok: true,
+      text: `Thank you! Your booking request ${reference} has been sent. Our team will confirm the details with you shortly.`,
+    });
+  }, []);
 
   const estimate = pending ? estimateDirectiveFare(pending) : null;
   const rows = pending ? summaryRows(pending, estimate) : [];
@@ -276,19 +339,34 @@ export default function ChatWidget() {
             ))}
 
             {showSuggestions && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                {SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => send(suggestion)}
-                    className="flex items-center gap-1.5 rounded-full border border-[#CDE9D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#146C36] transition-colors hover:bg-[#EAF9EE]"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => send(suggestion)}
+                      className="flex items-center gap-1.5 rounded-full border border-[#CDE9D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#146C36] transition-colors hover:bg-[#EAF9EE]"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={openQuickBooking}
+                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#CDE9D6] bg-white px-3 py-2.5 text-left transition-colors hover:bg-[#EAF9EE]"
+                >
+                  <span className="flex items-center gap-2 text-xs font-semibold text-[#146C36]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Quick booking form
+                  </span>
+                  <span className="text-[10px] text-gray-500">
+                    Autocomplete · live fare
+                  </span>
+                </button>
+              </>
             )}
 
             {pending && (
@@ -330,6 +408,16 @@ export default function ChatWidget() {
                   </button>
                 </div>
               </div>
+            )}
+
+            {bookingRequest && (
+              <ChatBookingCard
+                key={bookingRequest.id}
+                initialDraft={bookingRequest.draft}
+                mode={bookingRequest.mode}
+                onClose={() => setBookingRequest(null)}
+                onSuccess={handleBookingSuccess}
+              />
             )}
 
             {notice && (
@@ -376,6 +464,16 @@ export default function ChatWidget() {
             }}
             className="border-t border-gray-100 bg-white px-3 py-3"
           >
+            {!bookingRequest && (
+              <button
+                type="button"
+                onClick={openQuickBooking}
+                className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#CDE9D6] bg-[#FAFDFB] px-3 py-2 text-[11px] font-semibold text-[#146C36] transition-colors hover:bg-[#EAF9EE]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Quick book with live fare
+              </button>
+            )}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

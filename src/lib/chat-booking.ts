@@ -18,6 +18,7 @@ import {
   type ServiceId,
 } from "./booking";
 import type { BookingNotification } from "./notification";
+import type { ChatBookingPrefill } from "./chat-events";
 
 /**
  * Editable state for the structured Nyoks booking assistant. It mirrors the
@@ -100,6 +101,20 @@ export function draftFromDirective(
     phone: directive.phone ?? "",
     email: directive.email ?? "",
     flightNumber: directive.flightNumber ?? "",
+  });
+}
+
+export function draftFromPrefill(
+  prefill: ChatBookingPrefill
+): ChatBookingDraft {
+  const requestedVehicle = prefill.vehicle ?? DEFAULT_VEHICLE;
+  return createChatBookingDraft({
+    service: normalizeService(prefill.service ?? "airport"),
+    pickup: prefill.pickup ?? "",
+    dropoff: prefill.dropoff ?? "",
+    vehicle: isVehicleAvailable(requestedVehicle)
+      ? requestedVehicle
+      : DEFAULT_VEHICLE,
   });
 }
 

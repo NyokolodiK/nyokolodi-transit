@@ -5,6 +5,7 @@ import {
   buildChatBookingPayload,
   createChatBookingDraft,
   draftFromDirective,
+  draftFromPrefill,
   resolveChatBookingFare,
   validateChatBookingDraft,
 } from "./chat-booking";
@@ -48,6 +49,25 @@ test("draftFromDirective maps AI directive fields to an editable draft", () => {
   assert.equal(draft.paymentMethod, "cash");
   assert.equal(draft.name, "Sipho Ndlovu");
   assert.equal(draft.flightNumber, "FA 102");
+});
+
+test("draftFromPrefill seeds route and fleet deep links safely", () => {
+  const draft = draftFromPrefill({
+    service: "intercity",
+    pickup: "Centurion",
+    dropoff: "OR Tambo Airport (JNB)",
+    vehicle: "haval_h6_gt",
+  });
+
+  assert.equal(draft.service, "intercity");
+  assert.equal(draft.pickup, "Centurion");
+  assert.equal(draft.dropoff, "OR Tambo Airport (JNB)");
+  assert.equal(draft.vehicle, "haval_h6_gt");
+  assert.equal(draft.pickupTime, "09:00");
+  assert.equal(draft.paymentMethod, "eft");
+
+  const unavailable = draftFromPrefill({ vehicle: "group_shuttle" });
+  assert.equal(unavailable.vehicle, "suzuki_dzire");
 });
 
 test("validateChatBookingDraft flags missing trip, contact and distance details", () => {
