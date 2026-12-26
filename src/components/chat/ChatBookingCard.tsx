@@ -3,6 +3,9 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { Sparkles, X } from "lucide-react";
 import Button from "@/components/ui/Button";
+import AddressInput, {
+  type PlaceSelection,
+} from "@/components/ui/AddressInput";
 import FareSummary from "@/components/booking/FareSummary";
 import Field from "@/components/ui/Field";
 import Input from "@/components/ui/Input";
@@ -150,6 +153,24 @@ export default function ChatBookingCard({
     setErrors((previous) => ({ ...previous, distanceKm: undefined }));
   };
 
+  const handlePlaceSelect = (
+    kind: "pickup" | "dropoff",
+    selection: PlaceSelection
+  ) => {
+    if (draft.service === "hourly") return;
+    const pickup = kind === "pickup" ? selection.description : draft.pickup;
+    const dropoff =
+      kind === "dropoff" ? selection.description : draft.dropoff;
+    const route = findRouteForTrip(pickup, dropoff);
+    if (!route) return;
+    setDraft((previous) => ({
+      ...previous,
+      distanceKm: String(route.distanceKm),
+      deadheadDistanceKm: String(route.deadheadDistanceKm),
+    }));
+    setErrors((previous) => ({ ...previous, distanceKm: undefined }));
+  };
+
   const handleServiceChange = (service: ServiceId) => {
     update("service", service);
     if (service === "hourly" || draft.distanceKm) return;
@@ -261,27 +282,27 @@ export default function ChatBookingCard({
 
         <div className="grid grid-cols-1 gap-2">
           <Field label="Pickup location" error={errors.pickup}>
-            <Input
-              type="text"
-              placeholder="e.g. Centurion or OR Tambo (JNB)"
+            <AddressInput
               value={draft.pickup}
-              className={errors.pickup ? "border-red-300" : undefined}
-              onChange={(event) =>
-                handleAddressChange("pickup", event.target.value)
-              }
+              invalid={Boolean(errors.pickup)}
+              placeholder="e.g. Centurion or OR Tambo (JNB)"
+              onChange={(value) => handleAddressChange("pickup", value)}
               onBlur={handleAddressBlur}
+              onPlaceSelect={(selection) =>
+                handlePlaceSelect("pickup", selection)
+              }
             />
           </Field>
           <Field label="Drop-off location" error={errors.dropoff}>
-            <Input
-              type="text"
-              placeholder="e.g. Sandton, Pretoria or Lanseria (HLA)"
+            <AddressInput
               value={draft.dropoff}
-              className={errors.dropoff ? "border-red-300" : undefined}
-              onChange={(event) =>
-                handleAddressChange("dropoff", event.target.value)
-              }
+              invalid={Boolean(errors.dropoff)}
+              placeholder="e.g. Sandton, Pretoria or Lanseria (HLA)"
+              onChange={(value) => handleAddressChange("dropoff", value)}
               onBlur={handleAddressBlur}
+              onPlaceSelect={(selection) =>
+                handlePlaceSelect("dropoff", selection)
+              }
             />
           </Field>
         </div>
@@ -289,16 +310,14 @@ export default function ChatBookingCard({
         <div className="grid grid-cols-2 gap-2">
           <Field label="Pickup date" error={errors.pickupDate}>
             <Input
-              type="text"
-              placeholder="YYYY-MM-DD"
+              type="date"
               value={draft.pickupDate}
               onChange={(event) => update("pickupDate", event.target.value)}
             />
           </Field>
           <Field label="Pickup time" error={errors.pickupTime}>
             <Input
-              type="text"
-              placeholder="HH:MM"
+              type="time"
               value={draft.pickupTime}
               onChange={(event) => update("pickupTime", event.target.value)}
             />
