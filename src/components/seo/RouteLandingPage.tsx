@@ -14,6 +14,7 @@ import {
   CreditCard,
   Luggage,
   MapPin,
+  MessageCircle,
   MessageSquare,
   Phone,
   Plane,
@@ -25,6 +26,7 @@ import Button from "@/components/ui/Button";
 import BookingModal from "@/components/booking/BookingModal";
 import { SITE } from "@/lib/site";
 import { routeWhatsAppLink } from "@/lib/messages";
+import { openChatBooking } from "@/lib/chat-events";
 import { isVehicleAvailable, type VehicleTierId } from "@/lib/pricing";
 import type { RouteContent } from "@/lib/route-content";
 import {
@@ -66,6 +68,14 @@ export default function RouteLandingPage({
   const openBooking = (vehicle: VehicleTierId = "suzuki_dzire") => {
     setBookingVehicle(vehicle);
     setBookingOpen(true);
+  };
+  const openChat = (vehicle: VehicleTierId = "suzuki_dzire") => {
+    openChatBooking({
+      service: route.isAirport ? "airport" : "intercity",
+      pickup: origin.name,
+      dropoff: destination.name,
+      vehicle,
+    });
   };
   const whatsappLink = routeWhatsAppLink({
     origin: origin.name,
@@ -207,6 +217,13 @@ export default function RouteLandingPage({
                 Book This Route
                 <ArrowRight className="w-4 h-4" />
               </button>
+              <button
+                onClick={() => openChat()}
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold rounded-full px-7 py-3.5 text-sm backdrop-blur-sm transition-all hover:scale-[1.02] active:scale-95"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Book with Nyoks
+              </button>
               <a
                 href={whatsappLink}
                 data-whatsapp-placement="route_page_hero"
@@ -239,6 +256,7 @@ export default function RouteLandingPage({
             price={route.sedan.display}
             highlight={false}
             onBook={() => openBooking("suzuki_dzire")}
+            onChat={() => openChat("suzuki_dzire")}
           />
           {showH6Gt && (
             <FareCard
@@ -248,6 +266,7 @@ export default function RouteLandingPage({
               highlight
               badgeLabel="Luxury"
               onBook={() => openBooking("haval_h6_gt")}
+              onChat={() => openChat("haval_h6_gt")}
             />
           )}
           {showMinibus && (
@@ -257,6 +276,7 @@ export default function RouteLandingPage({
               price={route.minibus.display}
               highlight
               onBook={() => openBooking("group_shuttle")}
+              onChat={() => openChat("group_shuttle")}
             />
           )}
         </div>
@@ -444,6 +464,13 @@ export default function RouteLandingPage({
               <Calendar className="w-4 h-4" />
               Book Now
             </button>
+            <button
+              onClick={() => openChat()}
+              className="inline-flex items-center gap-2 border border-white/25 bg-white/10 hover:bg-white/15 text-white font-bold rounded-full px-6 py-3 text-sm transition-all active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Book with Nyoks
+            </button>
             <a
               href={whatsappLink}
               data-whatsapp-placement="route_page_footer"
@@ -511,6 +538,7 @@ function FareCard({
   highlight,
   badgeLabel,
   onBook,
+  onChat,
 }: {
   name: string;
   capacity: string;
@@ -518,6 +546,7 @@ function FareCard({
   highlight: boolean;
   badgeLabel?: string;
   onBook: () => void;
+  onChat: () => void;
 }) {
   return (
     <div
@@ -566,6 +595,14 @@ function FareCard({
         <Calendar className="w-4 h-4" />
         Book this vehicle
       </Button>
+      <button
+        type="button"
+        onClick={onChat}
+        className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#CDE9D6] bg-white px-4 py-2.5 text-xs font-bold text-[#146C36] transition-colors hover:bg-[#EAF9EE]"
+      >
+        <MessageCircle className="w-3.5 h-3.5" />
+        Book with Nyoks · live fare
+      </button>
     </div>
   );
 }
