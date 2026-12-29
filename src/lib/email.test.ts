@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBookingConfirmed } from "./email";
+import { sendBookingConfirmed, sendBookingReply } from "./email";
 import { SITE } from "./site";
 import type { BookingNotification } from "./notification";
 
@@ -78,3 +78,52 @@ test("sendBookingConfirmed skips sending when no email is provided", async () =>
     assert.equal(calls.length, 0);
   });
 });
+
+test("sendBookingReply sends a branded reply with reply-to bookings", async () => {
+  await withEmailEnv(async (calls) => {
+    const result = await sendBookingReply({
+      booking: {
+        ...BOOKING,
+        breakdown: "Internal only — base R400 + 15 km × R12.50",
+      },
+      subject: "Re: Your booking NYO-104200",
+      message: "Hi Sipho,\n\nYour driver will meet you at arrivals.",
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 1);
+    const email = calls[0];
+    assert.equal(email.subject, "Re: Your booking NYO-104200");
+    assert.equal(email.reply_to, SITE.bookingsEmail);
+    assert.equal(email.to, BOOKING.email);
+    assert.match(String(email.html), /A message about your booking/);
+    assert.match(String(email.html), /Your driver will meet you at arrivals\./);
+    assert.match(String(email.html), /NYO-104200/);
+    assert.doesNotMatch(String(email.html), /Internal only/);
+    assert.doesNotMatch(String(email.html), /Booking Request Received/);
+  });
+});
+
+test("sendBookingReply falls back to a default subject and skips missing emails", async () => {
+  await withEmailEnv(async (calls) => {
+    const sent = await sendBookingReply({
+      booking: BOOKING,
+      subject: "   ",
+      message: "Hello",
+    });
+    assert.equal(sent.ok, true);
+    assert.match(
+      String(calls[0].subject),
+      /Update on your booking NYO-104200 \| Nyokolodi Transit/
+    );
+
+    const skipped = await sendBookingReply({
+      booking: { ...BOOKING, email: "" },
+      subject: "Re: booking",
+      message: "Hello",
+    });
+    assert.equal(skipped.ok, false);
+    assert.equal(calls.length, 1);
+  });
+});
+

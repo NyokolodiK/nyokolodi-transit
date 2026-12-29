@@ -11,6 +11,7 @@ import type {
 import BookingNotificationEmail from "@/emails/BookingNotification";
 import BookingConfirmationEmail from "@/emails/BookingConfirmation";
 import BookingConfirmedEmail from "@/emails/BookingConfirmed";
+import BookingReplyEmail from "@/emails/BookingReply";
 import QuoteNotificationEmail from "@/emails/QuoteNotification";
 import QuoteConfirmationEmail from "@/emails/QuoteConfirmation";
 import ContactNotificationEmail from "@/emails/ContactNotification";
@@ -184,5 +185,35 @@ export async function sendBookingConfirmed(
     payload.email,
     `Booking confirmed — ${payload.reference} | ${SITE.name}`,
     <BookingConfirmedEmail {...payload} />
+  );
+}
+
+export interface BookingReplyEmailInput {
+  booking: BookingNotification;
+  subject: string;
+  message: string;
+}
+
+/**
+ * Sends a branded reply from dispatch to the customer using the signed reply
+ * page. The customer can reply straight back to the bookings inbox.
+ */
+export async function sendBookingReply({
+  booking,
+  subject,
+  message,
+}: BookingReplyEmailInput): Promise<SendResult> {
+  if (!booking.email) {
+    return { ok: false, error: "No customer email address provided." };
+  }
+
+  const cleanSubject =
+    subject.replace(/[\r\n]+/g, " ").trim() ||
+    `Update on your booking ${booking.reference} | ${SITE.name}`;
+
+  return sendCustomerEmail(
+    booking.email,
+    cleanSubject,
+    <BookingReplyEmail booking={booking} message={message} />
   );
 }
