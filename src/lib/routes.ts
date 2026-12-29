@@ -358,17 +358,115 @@ export function getRoute(slug: string): RouteInfo | null {
 
 function normalizePlace(value?: string): string {
   return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\([^)]*\)/g, " ")
+    // Remove full stops so "O.R. Tambo" matches "OR Tambo".
+    .replace(/\./g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
-function placeMatches(input?: string, locationName?: string): boolean {
-  const a = normalizePlace(input);
-  const b = normalizePlace(locationName);
-  if (!a || !b) return false;
-  return a.includes(b) || b.includes(a);
+/**
+ * Extra names and codes customers and Google Places use for a location.
+ * Matched as whole phrases after normalizePlace, so punctuation and
+ * abbreviations (O.R. / O R / JNB / HLA) resolve consistently.
+ */
+const LOCATION_ALIASES: Record<string, readonly string[]> = {
+  "or-tambo-airport": [
+    "or tambo",
+    "o r tambo",
+    "ort",
+    "jnb",
+    "or tambo airport",
+    "or tambo international",
+    "or tambo international airport",
+    "johannesburg or tambo",
+    "tambo airport",
+  ],
+  "lanseria-airport": [
+    "lanseria",
+    "hla",
+    "lanseria airport",
+    "lanseria international",
+    "lanseria international airport",
+  ],
+  "johannesburg-cbd": ["johannesburg", "joburg", "johannesburg cbd", "joburg cbd"],
+  "pretoria-cbd": ["pretoria", "pretoria cbd", "pretoria central"],
+  "sandton-cbd": ["sandton", "sandton cbd", "sandton city"],
+  hartbeespoort: ["hartbeespoort", "harties"],
+};
+
+const LOCATION_MATCH_PHRASES = new Map<string, string[]>(
+  LOCATIONS.map((location) => {
+    const phrases = [
+      normalizePlace(location.name),
+      ...(LOCATION_ALIASES[location.id] ?? []),
+    ]
+      .map(normalizePlace)
+      .filter(Boolean);
+    return [location.id, Array.from(new Set(phrases))];
+  })
+);
+
+/**
+ * Airports outrank suburbs/cities because a Google address for OR Tambo
+ * often also includes Kempton Park and Johannesburg. Suburbs outrank cities
+ * so "Sandton, Johannesburg" resolves to Sandton rather than the CBD.
+ */
+const LOCATION_SPECIFICITY: Record<LocationType, number> = {
+  airport: 4,
+  suburb: 3,
+  resort: 3,
+  city: 2,
+};
+
+const LOCATION_SPECIFICITY_OVERRIDES: Record<string, number> = {
+  // Sandton is a distinct commercial node even though it is typed as a city;
+  // Google addresses normally append the parent city "Johannesburg".
+  "sandton-cbd": 3,
+};
+
+function locationSpecificity(location: Location): number {
+  return (
+    LOCATION_SPECIFICITY_OVERRIDES[location.id] ??
+    LOCATION_SPECIFICITY[location.type]
+  );
+}
+
+function containsPhrase(haystack: string, needle: string): boolean {
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
+/** Resolves a free-text or Google Places address to a served location. */
+export function findLocationForAddress(value?: string): Location | null {
+  const normalized = normalizePlace(value);
+  if (!normalized) return null;
+
+  let best: { location: Location; specificity: number; score: number } | null =
+    null;
+
+  for (const location of LOCATIONS) {
+    const phrases = LOCATION_MATCH_PHRASES.get(location.id) ?? [];
+    let score = 0;
+    for (const phrase of phrases) {
+      if (containsPhrase(normalized, phrase)) {
+        score = Math.max(score, phrase.length);
+      }
+    }
+    if (score === 0) continue;
+
+    const specificity = locationSpecificity(location);
+    if (
+      !best ||
+      specificity > best.specificity ||
+      (specificity === best.specificity && score > best.score)
+    ) {
+      best = { location, specificity, score };
+    }
+  }
+
+  return best?.location ?? null;
 }
 
 /** Finds the served route matching a free-text pickup/drop-off pair. */
@@ -376,15 +474,11 @@ export function findRouteForTrip(
   pickup?: string,
   dropoff?: string
 ): RouteInfo | null {
-  if (!pickup || !dropoff) return null;
+  const origin = findLocationForAddress(pickup);
+  const destination = findLocationForAddress(dropoff);
+  if (!origin || !destination) return null;
 
-  return (
-    ROUTES.find(
-      (route) =>
-        placeMatches(pickup, route.origin.name) &&
-        placeMatches(dropoff, route.destination.name)
-    ) ?? null
-  );
+  return ROUTE_BY_SLUG.get(routeSlug(origin.id, destination.id)) ?? null;
 }
 
 /** Curated high-intent routes featured on the home page. */

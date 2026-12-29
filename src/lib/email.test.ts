@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sendBookingConfirmed } from "./email";
+import { SITE } from "./site";
+import type { BookingNotification } from "./notification";
+
+const BOOKING: BookingNotification = {
+  type: "booking",
+  reference: "NYO-104200",
+  service: "Airport Transfer",
+  pickup: "Centurion",
+  dropoff: "OR Tambo Airport",
+  date: "2026-12-20",
+  time: "08:00",
+  passengers: 2,
+  luggage: 2,
+  vehicle: "Suzuki Dzire (Sedan)",
+  tripDistanceKm: 45,
+  fare: "R590",
+  paymentMethod: "eft",
+  name: "Sipho Ndlovu",
+  phone: "082 123 4567",
+  email: "sipho@example.co.za",
+};
+
+async function withEmailEnv<T>(
+  action: (calls: Array<Record<string, unknown>>) => Promise<T>
+): Promise<T> {
+  const previousKey = process.env.RESEND_API_KEY;
+  const previousFrom = process.env.BOOKINGS_FROM_EMAIL;
+  const previousFetch = globalThis.fetch;
+  const calls: Array<Record<string, unknown>> = [];
+
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.BOOKINGS_FROM_EMAIL = "Nyokolodi Transit <bookings@nyokolodi-transit.co.za>";
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(JSON.parse(String(init?.body ?? "{}")));
+    return new Response(JSON.stringify({ id: "email_123" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    return await action(calls);
+  } finally {
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+    if (previousFrom === undefined) delete process.env.BOOKINGS_FROM_EMAIL;
+    else process.env.BOOKINGS_FROM_EMAIL = previousFrom;
+    globalThis.fetch = previousFetch;
+  }
+}
+
+test("sendBookingConfirmed sends a distinct confirmed email with reply-to bookings", async () => {
+  await withEmailEnv(async (calls) => {
+    const result = await sendBookingConfirmed(BOOKING);
+
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 1);
+    const email = calls[0];
+    assert.match(String(email.subject), /Booking confirmed — NYO-104200/);
+    assert.equal(email.reply_to, SITE.bookingsEmail);
+    assert.equal(email.to, BOOKING.email);
+    assert.match(String(email.html), /Booking Confirmed/);
+    assert.match(String(email.html), /You&#x27;re confirmed, Sipho!/);
+    assert.match(String(email.html), /NYO-104200/);
+    assert.doesNotMatch(String(email.html), /Booking Request Received/);
+  });
+});
+
+test("sendBookingConfirmed skips sending when no email is provided", async () => {
+  await withEmailEnv(async (calls) => {
+    const result = await sendBookingConfirmed({ ...BOOKING, email: "" });
+
+    assert.equal(result.ok, false);
+    assert.match(result.error ?? "", /No customer email address provided/i);
+    assert.equal(calls.length, 0);
+  });
+});

@@ -15,7 +15,9 @@ import {
   Wifi,
   Wind,
   Check,
+  MessageCircle,
 } from "lucide-react";
+import { openChatBooking } from "@/lib/chat-events";
 import { VEHICLE_TIERS, formatZAR } from "@/lib/pricing";
 import type { VehicleTierId } from "@/lib/pricing";
 
@@ -273,7 +275,7 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
               </div>
 
               {/* Book CTA */}
-              <div className="mt-8 pt-6 border-t border-gray-100">
+              <div className="mt-8 pt-6 border-t border-gray-100 space-y-2">
                 <button
                   onClick={() =>
                     onBookRideClick(isH6Gt ? "haval_h6_gt" : "suzuki_dzire")
@@ -286,6 +288,17 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
                       ? `Book Haval H6 GT · ${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`
                       : "Book Suzuki Dzire"}
                   </span>
+                </button>
+                <button
+                  onClick={() =>
+                    openChatBooking({
+                      vehicle: isH6Gt ? "haval_h6_gt" : "suzuki_dzire",
+                    })
+                  }
+                  className="w-full border border-[#CDE9D6] bg-[#FAFDFB] hover:bg-[#EAF9EE] text-[#146C36] py-3 rounded-full font-semibold text-xs transition-all flex items-center justify-center gap-2 active:scale-95"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Book with Nyoks · live fare</span>
                 </button>
               </div>
             </div>

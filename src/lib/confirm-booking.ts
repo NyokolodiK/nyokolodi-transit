@@ -4,6 +4,7 @@ import {
   verifyConfirmToken,
   type BookingRecord,
 } from "./bookings-store";
+import type { SendResult } from "./email";
 import type { BookingNotification } from "./notification";
 import { SITE } from "./site";
 
@@ -62,11 +63,15 @@ export function buildClientConfirmedWhatsAppUrl(record: BookingRecord): string {
   return `https://wa.me/${e164}?text=${encodeURIComponent(message)}`;
 }
 
+export type CustomerEmailStatus = "sent" | "failed" | "skipped";
+
 export interface ConfirmActionResult {
   status: number;
   ok: boolean;
   message: string;
   record?: BookingRecord;
+  customerEmailStatus?: CustomerEmailStatus;
+  customerEmailError?: string;
 }
 
 export async function processEftConfirmation(
@@ -75,7 +80,9 @@ export async function processEftConfirmation(
   options?: {
     env?: Record<string, string | undefined>;
     fetchImpl?: typeof fetch;
-    notifyCustomer?: (payload: BookingNotification) => Promise<void>;
+    notifyCustomer?: (
+      payload: BookingNotification
+    ) => Promise<SendResult | void>;
   }
 ): Promise<ConfirmActionResult> {
   if (!reference || !token) {
@@ -115,8 +122,28 @@ export async function processEftConfirmation(
     };
   }
 
+  let customerEmailStatus: CustomerEmailStatus = "skipped";
+  let customerEmailError: string | undefined;
+
   if (options?.notifyCustomer && updated.data.customer_email) {
-    await options.notifyCustomer(recordToBookingNotification(updated.data));
+    try {
+      const notification = await options.notifyCustomer(
+        recordToBookingNotification(updated.data)
+      );
+      if (notification === undefined || notification.ok) {
+        customerEmailStatus = "sent";
+      } else {
+        customerEmailStatus = "failed";
+        customerEmailError =
+          notification.error || "Customer confirmation email failed.";
+      }
+    } catch (error) {
+      customerEmailStatus = "failed";
+      customerEmailError =
+        error instanceof Error && error.message
+          ? error.message
+          : "Customer confirmation email failed.";
+    }
   }
 
   return {
@@ -124,5 +151,7 @@ export async function processEftConfirmation(
     ok: true,
     message: `Booking ${reference} is now confirmed (EFT paid).`,
     record: updated.data,
+    customerEmailStatus,
+    ...(customerEmailError ? { customerEmailError } : {}),
   };
 }

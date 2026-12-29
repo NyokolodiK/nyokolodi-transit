@@ -1,3 +1,4 @@
+import React from "react";
 import { Column, Row, Section, Text } from "@react-email/components";
 import { COLORS, FONT_STACK } from "../theme";
 

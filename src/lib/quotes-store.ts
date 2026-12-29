@@ -1,4 +1,8 @@
-import { getSupabaseConfig, type StoreResult } from "./bookings-store";
+import {
+  getSupabaseConfig,
+  type StoreResult,
+  type SupabaseConfig,
+} from "./bookings-store";
 import type { QuoteNotification } from "./notification";
 
 export interface QuoteRecord {
@@ -27,6 +31,36 @@ export function toQuoteRecord(payload: QuoteNotification): QuoteRecord {
   };
 }
 
+function toLegacyQuoteRecord(record: QuoteRecord): QuoteRecord {
+  return {
+    quote_id: record.quote_id,
+    company_name: record.company_name,
+    contact_name: record.contact_name,
+    phone: record.phone,
+    email: record.email,
+    service_type: record.service_type,
+    estimated_vehicles: record.estimated_vehicles,
+    notes: record.notes,
+  };
+}
+
+function insertQuote(
+  fetchFn: typeof fetch,
+  config: SupabaseConfig,
+  record: QuoteRecord
+): Promise<Response> {
+  return fetchFn(`${config.url}/rest/v1/quotes`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: config.serviceRoleKey,
+      Authorization: `Bearer ${config.serviceRoleKey}`,
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify(record),
+  });
+}
+
 /**
  * Persists a corporate quote request in Supabase. Like bookings, this is
  * skipped when Supabase is not configured so the email flow still works.
@@ -47,19 +81,33 @@ export async function saveQuote(
   const record = toQuoteRecord(payload);
 
   try {
-    const response = await fetchFn(`${config.url}/rest/v1/quotes`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: config.serviceRoleKey,
-        Authorization: `Bearer ${config.serviceRoleKey}`,
-        Prefer: "return=representation",
-      },
-      body: JSON.stringify(record),
-    });
+    const response = await insertQuote(fetchFn, config, record);
 
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
+
+      // Older Supabase projects may not have migration 003 applied yet
+      // (quotes.vehicle_type). Keep quote requests working by retrying
+      // without the optional column; the notification email still includes
+      // the vehicle type.
+      if (
+        record.vehicle_type &&
+        response.status === 400 &&
+        detail.includes("vehicle_type")
+      ) {
+        const legacyRecord = toLegacyQuoteRecord(record);
+        const retry = await insertQuote(fetchFn, config, legacyRecord);
+        if (retry.ok) {
+          const retryRows = (await retry.json()) as QuoteRecord[];
+          return { ok: true, data: retryRows[0] ?? legacyRecord };
+        }
+        const retryDetail = await retry.text().catch(() => "");
+        return {
+          ok: false,
+          error: `Supabase insert failed (${retry.status}): ${retryDetail}`.trim(),
+        };
+      }
+
       return {
         ok: false,
         error: `Supabase insert failed (${response.status}): ${detail}`.trim(),
