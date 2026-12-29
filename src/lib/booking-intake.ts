@@ -6,6 +6,8 @@ import type { NotificationPayload } from "./notification";
 export interface IntakeResult {
   ok: boolean;
   error?: string;
+  notificationSent?: boolean;
+  notificationError?: string;
   confirmationSent?: boolean;
   confirmationError?: string;
 }
@@ -13,7 +15,9 @@ export interface IntakeResult {
 /**
  * Single entry point for every booking/quote notification, whether it comes
  * from the website forms, the AI widget or the WhatsApp assistant:
- * persist, notify the business, then confirm to the customer.
+ * persist, notify the business, then confirm to the customer. A failure to
+ * reach the business inbox must not prevent the customer confirmation from
+ * being attempted.
  */
 export async function processNotification(
   payload: NotificationPayload
@@ -38,15 +42,37 @@ export async function processNotification(
     }
   }
 
-  const result = await sendNotification(payload);
-  if (!result.ok) {
-    return { ok: false, error: result.error };
+  const notification = await sendNotification(payload);
+  if (!notification.ok) {
+    console.error(
+      "[email] Business notification failed:",
+      notification.error
+    );
   }
 
   const confirmation = await sendCustomerConfirmation(payload);
+  const notificationSent = notification.ok;
+  const confirmationSent = confirmation.ok;
+
+  if (!notificationSent && !confirmationSent) {
+    return {
+      ok: false,
+      error:
+        "We saved your request, but couldn't send confirmation emails. Please continue on WhatsApp so we can confirm right away.",
+      notificationSent,
+      notificationError: notification.error,
+      confirmationSent,
+      confirmationError: confirmation.error,
+    };
+  }
+
   return {
     ok: true,
-    confirmationSent: confirmation.ok,
-    ...(confirmation.ok ? {} : { confirmationError: confirmation.error }),
+    notificationSent,
+    ...(notificationSent
+      ? {}
+      : { notificationError: notification.error }),
+    confirmationSent,
+    ...(confirmationSent ? {} : { confirmationError: confirmation.error }),
   };
 }
