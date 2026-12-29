@@ -4,11 +4,14 @@ import type { BookingNotification } from "./notification";
 import {
   confirmEftBooking,
   createConfirmToken,
+  createReplyToken,
+  getBookingByReference,
   getSupabaseConfig,
   initialBookingStatus,
   saveBooking,
   toBookingRecord,
   verifyConfirmToken,
+  verifyReplyToken,
 } from "./bookings-store";
 
 const SAMPLE_BOOKING: BookingNotification = {
@@ -60,6 +63,21 @@ test("createConfirmToken and verifyConfirmToken validate HMAC signatures", () =>
   assert.equal(verifyConfirmToken("NYO-104200", "bad-token", env), false);
 });
 
+test("reply tokens are domain-separated from confirmation tokens", () => {
+  const env = { CONFIRMATION_SECRET: "super-secret" };
+  const replyToken = createReplyToken("NYO-104200", env);
+  const confirmToken = createConfirmToken("NYO-104200", env);
+
+  assert.ok(replyToken);
+  assert.ok(confirmToken);
+  assert.notEqual(replyToken, confirmToken);
+  assert.equal(verifyReplyToken("NYO-104200", replyToken, env), true);
+  assert.equal(verifyReplyToken("NYO-999999", replyToken, env), false);
+  assert.equal(verifyReplyToken("NYO-104200", "bad-token", env), false);
+  assert.equal(verifyConfirmToken("NYO-104200", replyToken, env), false);
+  assert.equal(verifyReplyToken("NYO-104200", confirmToken, env), false);
+});
+
 test("saveBooking skips gracefully when Supabase is not configured", async () => {
   const result = await saveBooking(SAMPLE_BOOKING, { env: {} });
   assert.deepEqual(result, { ok: true, skipped: true });
@@ -93,6 +111,61 @@ test("saveBooking posts record to Supabase REST API", async () => {
   assert.equal(calledMethod, "POST");
   assert.match(sentBody, /"reference":"NYO-104200"/);
   assert.match(sentBody, /"status":"awaiting_dispatch"/);
+});
+
+test("getBookingByReference fetches a booking by reference", async () => {
+  let calledUrl = "";
+  let calledMethod = "";
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calledUrl = String(input);
+    calledMethod = init?.method ?? "";
+    return new Response(JSON.stringify([toBookingRecord(SAMPLE_BOOKING)]), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const result = await getBookingByReference("NYO-104200", {
+    env: {
+      SUPABASE_URL: "https://demo.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "srv-key",
+    },
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data?.reference, "NYO-104200");
+  assert.equal(
+    calledUrl,
+    "https://demo.supabase.co/rest/v1/bookings?reference=eq.NYO-104200&select=*"
+  );
+  assert.equal(calledMethod, "GET");
+});
+
+test("getBookingByReference returns null when no booking matches", async () => {
+  const mockFetch = (async () =>
+    new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+
+  const result = await getBookingByReference("NYO-000000", {
+    env: {
+      SUPABASE_URL: "https://demo.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "srv-key",
+    },
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data, null);
+});
+
+test("getBookingByReference fails when Supabase is not configured", async () => {
+  const result = await getBookingByReference("NYO-104200", { env: {} });
+  assert.equal(result.ok, false);
+  assert.match(result.error ?? "", /Supabase is not configured/i);
 });
 
 test("confirmEftBooking patches booking status to confirmed_paid", async () => {

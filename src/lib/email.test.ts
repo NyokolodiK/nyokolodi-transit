@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBookingConfirmed, sendBookingReply } from "./email";
+import {
+  sendBookingConfirmed,
+  sendBookingReply,
+  sendNotification,
+} from "./email";
 import { SITE } from "./site";
 import type { BookingNotification } from "./notification";
 
@@ -127,3 +131,28 @@ test("sendBookingReply falls back to a default subject and skips missing emails"
   });
 });
 
+test("business booking notification links to the signed reply page", async () => {
+  const previousSecret = process.env.CONFIRMATION_SECRET;
+  const previousSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  process.env.CONFIRMATION_SECRET = "test-secret";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://nyokolodi-transit.co.za";
+
+  try {
+    await withEmailEnv(async (calls) => {
+      const result = await sendNotification(BOOKING);
+
+      assert.equal(result.ok, true);
+      const html = String(calls[0].html);
+      assert.match(html, /Reply to customer/);
+      assert.match(
+        html,
+        /https:\/\/nyokolodi-transit\.co\.za\/bookings\/reply\?ref=NYO-104200(?:&amp;|&)token=[a-f0-9]{64}/
+      );
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.CONFIRMATION_SECRET;
+    else process.env.CONFIRMATION_SECRET = previousSecret;
+    if (previousSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = previousSiteUrl;
+  }
+});
