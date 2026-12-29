@@ -1,3 +1,4 @@
+import React from "react";
 import { Section, Text } from "@react-email/components";
 import type { ContactNotification } from "@/lib/notification";
 import { COLORS } from "./theme";

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { Column, Row, Section, Text } from "@react-email/components";
 import { COLORS, FONT_STACK } from "../theme";
 

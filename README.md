@@ -135,6 +135,10 @@ Phone, WhatsApp, email and addresses are centralised in `src/lib/site.ts`.
    - `NOTIFICATIONS_EMAIL` — where notifications should arrive (any inbox, incl. Gmail).
 4. Restart the dev server. Until the key is set, the API returns
    `503` and the forms fall back to the WhatsApp option.
+5. Customers receive a **Booking received** email immediately, followed by a
+   separate **Booking confirmed** email when dispatch confirms an EFT payment
+   through the signed confirmation link. Both use `bookings@nyokolodi-transit.co.za`
+   as the reply-to address.
 
 ### AI Assistant (Gemini)
 The site includes a floating chat assistant ("Nyoks") that answers questions

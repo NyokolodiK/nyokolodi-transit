@@ -1,3 +1,4 @@
+import React from "react";
 import { Button } from "@react-email/components";
 import { FONT_STACK } from "../theme";
 

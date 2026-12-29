@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import React, { type ReactElement } from "react";
 import { render } from "@react-email/render";
 import { Resend } from "resend";
 import { SITE } from "./site";
@@ -10,12 +10,13 @@ import type {
 } from "./notification";
 import BookingNotificationEmail from "@/emails/BookingNotification";
 import BookingConfirmationEmail from "@/emails/BookingConfirmation";
+import BookingConfirmedEmail from "@/emails/BookingConfirmed";
 import QuoteNotificationEmail from "@/emails/QuoteNotification";
 import QuoteConfirmationEmail from "@/emails/QuoteConfirmation";
 import ContactNotificationEmail from "@/emails/ContactNotification";
 import ContactConfirmationEmail from "@/emails/ContactConfirmation";
 
-interface SendResult {
+export interface SendResult {
   ok: boolean;
   error?: string;
 }
@@ -123,6 +124,36 @@ export async function sendNotification(
   return { ok: true };
 }
 
+async function sendCustomerEmail(
+  to: string,
+  subject: string,
+  element: ReactElement
+): Promise<SendResult> {
+  const resend = getResend();
+  if (!resend) {
+    return {
+      ok: false,
+      error: "Email service is not configured (missing RESEND_API_KEY).",
+    };
+  }
+
+  const html = await render(element);
+
+  const { error } = await resend.emails.send({
+    from: getFrom(),
+    to,
+    subject,
+    html,
+    replyTo: SITE.bookingsEmail,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true };
+}
+
 /**
  * Sends a branded confirmation email back to the person who submitted
  * the form. Failures here are non-fatal to the request.
@@ -135,27 +166,23 @@ export async function sendCustomerConfirmation(
     return { ok: false, error: "No customer email address provided." };
   }
 
-  const resend = getResend();
-  if (!resend) {
-    return {
-      ok: false,
-      error: "Email service is not configured (missing RESEND_API_KEY).",
-    };
+  return sendCustomerEmail(payload.email, built.subject, built.element);
+}
+
+/**
+ * Sends the final "Booking Confirmed" email after dispatch confirms an EFT
+ * payment via the signed 1-tap link. Replies go to the bookings inbox.
+ */
+export async function sendBookingConfirmed(
+  payload: BookingNotification
+): Promise<SendResult> {
+  if (!payload.email) {
+    return { ok: false, error: "No customer email address provided." };
   }
 
-  const html = await render(built.element);
-
-  const { error } = await resend.emails.send({
-    from: getFrom(),
-    to: payload.email,
-    subject: built.subject,
-    html,
-    replyTo: SITE.bookingsEmail,
-  });
-
-  if (error) {
-    return { ok: false, error: error.message };
-  }
-
-  return { ok: true };
+  return sendCustomerEmail(
+    payload.email,
+    `Booking confirmed — ${payload.reference} | ${SITE.name}`,
+    <BookingConfirmedEmail {...payload} />
+  );
 }
