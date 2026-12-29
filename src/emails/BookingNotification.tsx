@@ -2,6 +2,7 @@ import React from "react";
 import { Section, Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
 import { buildConfirmUrl } from "@/lib/confirm-booking";
+import { buildReplyUrl } from "@/lib/reply-booking";
 import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
@@ -35,13 +36,14 @@ export default function BookingNotificationEmail(data: BookingNotification) {
   const paymentMethod = normalizePaymentMethod(data.paymentMethod);
   const confirmUrl =
     paymentMethod === "eft" ? buildConfirmUrl(data.reference) : null;
+  const replyUrl = buildReplyUrl(data.reference);
 
   return (
     <EmailLayout
       preview={`New booking ${data.reference}: ${trip}`}
       eyebrow="New Booking Request"
       heading={trip}
-      intro="A new booking was submitted through the website. Reply to this email to reach the customer directly."
+      intro="A new booking was submitted through the website. Reply to this email to reach the customer directly, or use the Reply to customer button to send a branded reply."
     >
       <Badge>{data.reference}</Badge>
 
@@ -87,9 +89,12 @@ export default function BookingNotificationEmail(data: BookingNotification) {
           />
         )}
         <ActionButton
-          href={`mailto:${data.email}?subject=${encodeURIComponent(
-            `Your booking ${data.reference} – ${trip}`
-          )}`}
+          href={
+            replyUrl ??
+            `mailto:${data.email}?subject=${encodeURIComponent(
+              `Your booking ${data.reference} – ${trip}`
+            )}`
+          }
           label="Reply to customer"
           background={COLORS.brandDark}
         />

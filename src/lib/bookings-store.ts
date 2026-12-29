@@ -83,6 +83,13 @@ function getSigningSecret(
   return secret || null;
 }
 
+function tokensMatch(expected: string, actual: string): boolean {
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const actualBuf = Buffer.from(actual.trim(), "utf8");
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return timingSafeEqual(expectedBuf, actualBuf);
+}
+
 export function createConfirmToken(
   reference: string,
   env: Record<string, string | undefined> = process.env
@@ -99,10 +106,30 @@ export function verifyConfirmToken(
 ): boolean {
   const expected = createConfirmToken(reference, env);
   if (!expected || !token) return false;
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const actualBuf = Buffer.from(token.trim(), "utf8");
-  if (expectedBuf.length !== actualBuf.length) return false;
-  return timingSafeEqual(expectedBuf, actualBuf);
+  return tokensMatch(expected, token);
+}
+
+/**
+ * Reply tokens are domain-separated from confirmation tokens so a reply link
+ * can never be reused to confirm a payment.
+ */
+export function createReplyToken(
+  reference: string,
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  const secret = getSigningSecret(env);
+  if (!secret || !reference) return null;
+  return createHmac("sha256", secret).update(`reply:${reference}`).digest("hex");
+}
+
+export function verifyReplyToken(
+  reference: string,
+  token: string,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const expected = createReplyToken(reference, env);
+  if (!expected || !token) return false;
+  return tokensMatch(expected, token);
 }
 
 export interface StoreResult<T> {
@@ -149,6 +176,55 @@ export async function saveBooking(
 
     const rows = (await response.json()) as BookingRecord[];
     return { ok: true, data: rows[0] ?? record };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Supabase request failed.",
+    };
+  }
+}
+
+export async function getBookingByReference(
+  reference: string,
+  options?: {
+    env?: Record<string, string | undefined>;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<StoreResult<BookingRecord | null>> {
+  const config = getSupabaseConfig(options?.env);
+  if (!config) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const trimmed = reference.trim();
+  if (!trimmed) {
+    return { ok: true, data: null };
+  }
+
+  const fetchFn = options?.fetchImpl ?? fetch;
+
+  try {
+    const response = await fetchFn(
+      `${config.url}/rest/v1/bookings?reference=eq.${encodeURIComponent(trimmed)}&select=*`,
+      {
+        method: "GET",
+        headers: {
+          apikey: config.serviceRoleKey,
+          Authorization: `Bearer ${config.serviceRoleKey}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase lookup failed (${response.status}): ${detail}`.trim(),
+      };
+    }
+
+    const rows = (await response.json()) as BookingRecord[];
+    return { ok: true, data: rows[0] ?? null };
   } catch (err) {
     return {
       ok: false,

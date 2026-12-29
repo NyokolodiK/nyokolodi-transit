@@ -139,6 +139,10 @@ Phone, WhatsApp, email and addresses are centralised in `src/lib/site.ts`.
    separate **Booking confirmed** email when dispatch confirms an EFT payment
    through the signed confirmation link. Both use `bookings@nyokolodi-transit.co.za`
    as the reply-to address.
+6. The team notification's **Reply to customer** button opens a signed reply
+   page (`/bookings/reply`) where dispatch can send a branded reply email from
+   the template, or they can still reply directly in their mail client. The
+   reply page uses the same `CONFIRMATION_SECRET` for signing.
 
 ### AI Assistant (Gemini)
 The site includes a floating chat assistant ("Nyoks") that answers questions
