@@ -30,10 +30,13 @@ export interface ChatBookingDraft {
   service: ServiceId;
   pickup: string;
   dropoff: string;
-  /** Internal: our drive from base to pickup. Never shown as an input. */
-  deadheadDistanceKm: string;
+  /** Internal: driving distance from the Centurion hub to pickup. */
+  hubToPickupKm: string;
+  /** Internal: driving distance from drop-off back to the hub. */
+  dropoffToHubKm: string;
   /** Driving distance calculated from Google Routes or a known route. */
   distanceKm: string;
+  needsManualConfirmation?: boolean;
   charterHours: string;
   pickupDate: string;
   pickupTime: string;
@@ -59,7 +62,8 @@ export function createChatBookingDraft(
     service: "airport",
     pickup: "",
     dropoff: "",
-    deadheadDistanceKm: "0",
+    hubToPickupKm: "",
+    dropoffToHubKm: "",
     distanceKm: "",
     charterHours: "4",
     pickupDate: "",
@@ -121,7 +125,8 @@ export function draftFromPrefill(
 
 export interface ChatTripDistance {
   distanceKm: string;
-  deadheadDistanceKm: string;
+  hubToPickupKm: string;
+  dropoffToHubKm: string;
 }
 
 /**
@@ -137,7 +142,8 @@ export function resolveKnownRouteDistance(
   if (!route) return null;
   return {
     distanceKm: String(route.distanceKm),
-    deadheadDistanceKm: String(route.deadheadDistanceKm),
+    hubToPickupKm: String(route.hubToPickupKm),
+    dropoffToHubKm: String(route.dropoffToHubKm),
   };
 }
 
@@ -192,12 +198,14 @@ export function resolveChatBookingFare(
     vehicle: draft.vehicle,
     pickup: draft.pickup,
     dropoff: draft.dropoff,
-    deadheadDistanceKm: draft.deadheadDistanceKm,
+    hubToPickupKm: draft.hubToPickupKm,
+    dropoffToHubKm: draft.dropoffToHubKm,
     distanceKm: draft.distanceKm,
     charterHours: draft.charterHours,
     pickupDate: draft.pickupDate,
     pickupTime: draft.pickupTime,
     isRoundTrip: draft.isRoundTrip,
+    needsManualConfirmation: draft.needsManualConfirmation,
   });
 }
 
@@ -223,6 +231,22 @@ export function buildChatBookingPayload(
     distanceKm: fare.isCharter ? undefined : fare.distanceKm,
     tripDistanceKm: fare.isCharter ? undefined : fare.tripDistanceKm,
     approachDistanceKm: fare.isCharter ? undefined : fare.approachDistanceKm,
+    pricingMode: fare.isCharter ? undefined : fare.pricingMode,
+    tripKm: fare.isCharter ? undefined : fare.tripKm,
+    hubToPickupKm: fare.isCharter ? undefined : fare.hubToPickupKm,
+    dropoffToHubKm: fare.isCharter ? undefined : fare.dropoffToHubKm,
+    billableDeadheadKm: fare.isCharter ? undefined : fare.billableDeadheadKm,
+    tripCost: fare.isCharter ? undefined : fare.tripCost,
+    deadheadFee: fare.isCharter ? undefined : fare.deadheadFee,
+    emptyReturnFee: fare.isCharter ? undefined : fare.emptyReturnFee,
+    minFareApplied: fare.isCharter ? undefined : fare.minFareApplied,
+    afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
+    holidayFee: fare.isCharter ? undefined : fare.holidayFee,
+    waitingFee: fare.isCharter ? undefined : fare.waitingFee,
+    returnDiscount: fare.isCharter ? undefined : fare.returnDiscount,
+    total: fare.total,
+    needsManualConfirmation: fare.needsManualConfirmation,
+    lineItems: fare.lineItems,
     breakdown: fare.breakdown,
     hours: fare.isCharter ? fare.billableHours : undefined,
     fare: fare.display,

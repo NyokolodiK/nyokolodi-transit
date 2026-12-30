@@ -8,6 +8,9 @@ import {
   formatCustomerExplanation,
   formatInternalBreakdown,
   formatZAR,
+  normalizeVehicleTierId,
+  type PricingMode,
+  type QuoteLineItem,
   type VehicleTierId,
 } from "../pricing";
 import type { ChatDirective } from "./protocol";
@@ -15,9 +18,24 @@ import type { ChatDirective } from "./protocol";
 export interface FareEstimate {
   distanceKm?: number;
   tripDistanceKm?: number;
+  tripKm?: number;
   approachDistanceKm?: number;
+  hubToPickupKm?: number;
+  dropoffToHubKm?: number;
+  billableDeadheadKm?: number;
+  tripCost?: number;
+  deadheadFee?: number;
+  emptyReturnFee?: number;
+  minFareApplied?: boolean;
+  afterHoursFee?: number;
+  holidayFee?: number;
+  waitingFee?: number;
+  returnDiscount?: number;
+  total?: number;
+  pricingMode?: PricingMode;
+  needsManualConfirmation?: boolean;
+  lineItems?: QuoteLineItem[];
   hours?: number;
-  total: number;
   display: string;
   explanation: string;
   vehicleLabel: string;
@@ -26,18 +44,7 @@ export interface FareEstimate {
 }
 
 export function normalizeVehicleId(value?: string): VehicleTierId {
-  const normalized = (value ?? "").toLowerCase();
-  if (
-    normalized.includes("h6") ||
-    normalized.includes("haval") ||
-    normalized.includes("gt")
-  ) {
-    return "haval_h6_gt";
-  }
-  if (normalized.includes("mini") || normalized.includes("group")) {
-    return "group_shuttle";
-  }
-  return DEFAULT_VEHICLE;
+  return normalizeVehicleTierId(value) ?? DEFAULT_VEHICLE;
 }
 
 export { findRouteForTrip };
@@ -87,8 +94,9 @@ export function estimateDirectiveFare(
   const quote = calculateQuote({
     vehicle,
     corridor: route.corridor,
-    tripDistanceKm: route.distanceKm,
-    approachDistanceKm: route.deadheadDistanceKm,
+    tripKm: route.distanceKm,
+    hubToPickupKm: route.hubToPickupKm,
+    dropoffToHubKm: route.dropoffToHubKm,
     pickupDateTime: buildPickupDateTime(directive.date, directive.time),
     trip: {
       origin: route.origin.name,
@@ -99,9 +107,24 @@ export function estimateDirectiveFare(
   return {
     distanceKm: route.chargeableDistanceKm,
     tripDistanceKm: route.distanceKm,
-    approachDistanceKm: route.deadheadDistanceKm,
-    total: quote.totalRoundedZar,
-    display: formatZAR(quote.totalRoundedZar),
+    tripKm: quote.tripKm,
+    approachDistanceKm: route.hubToPickupKm,
+    hubToPickupKm: quote.hubToPickupKm,
+    dropoffToHubKm: quote.dropoffToHubKm,
+    billableDeadheadKm: quote.billableDeadheadKm,
+    tripCost: quote.tripCost,
+    deadheadFee: quote.deadheadFee,
+    emptyReturnFee: quote.emptyReturnFee,
+    minFareApplied: quote.minFareApplied,
+    afterHoursFee: quote.afterHoursFee,
+    holidayFee: quote.holidayFee,
+    waitingFee: quote.waitingFee,
+    returnDiscount: quote.returnDiscount,
+    total: quote.total,
+    pricingMode: quote.pricingMode,
+    needsManualConfirmation: quote.needsManualConfirmation,
+    lineItems: quote.lineItems,
+    display: formatZAR(quote.total),
     explanation: formatCustomerExplanation(quote),
     vehicleLabel: vehicleRate.label,
     breakdown: formatInternalBreakdown(quote),

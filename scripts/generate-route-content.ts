@@ -17,7 +17,7 @@
 import { readFileSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { ROUTES, type RouteInfo } from "../src/lib/routes";
-import { AVAILABLE_VEHICLES } from "../src/lib/pricing";
+import { AVAILABLE_VEHICLES, PRICING_CONFIG, formatZAR } from "../src/lib/pricing";
 
 interface RouteFaq {
   question: string;
@@ -67,7 +67,7 @@ function buildPrompt(route: RouteInfo): string {
     `- Suzuki Dzire sedan (1-4 passengers): from ${route.sedan.display}`,
     `- Haval H6 GT luxury SUV (1-4 passengers): from ${route.h6gt.display}`,
   ];
-  if (AVAILABLE_VEHICLES.some((vehicle) => vehicle.id === "group_shuttle")) {
+  if (AVAILABLE_VEHICLES.some((vehicle) => vehicle.id === "group-shuttle")) {
     facts.push(`- Group shuttle (5-14 passengers): from ${route.minibus.display}`);
   }
   return [
@@ -76,7 +76,7 @@ function buildPrompt(route: RouteInfo): string {
     "",
     "VERIFIED FACTS (never contradict or add to these):",
     ...facts,
-    "- Available 24/7. A 15% after-hours surcharge applies between 20:00 and 05:30. Public holidays add 25% and peak festive dates 35% (highest single surcharge applies).",
+    `- Available 24/7. A ${PRICING_CONFIG.afterHoursPercent}% after-hours surcharge (capped at ${formatZAR(PRICING_CONFIG.afterHoursCapZar)}) applies between ${String(PRICING_CONFIG.afterHoursStartHour).padStart(2, "0")}:${String(PRICING_CONFIG.afterHoursStartMinute).padStart(2, "0")} and ${String(PRICING_CONFIG.afterHoursEndHour).padStart(2, "0")}:${String(PRICING_CONFIG.afterHoursEndMinute).padStart(2, "0")} SAST. Rates are per vehicle and include Centurion hub positioning.`,
     route.corridor
       ? "- Fixed Centurion airport fares include tolls; parking is excluded."
       : "- Tolls and parking are excluded.",

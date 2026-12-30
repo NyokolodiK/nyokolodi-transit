@@ -13,7 +13,7 @@ import {
   MessageSquare,
   Route,
 } from "lucide-react";
-import { fetchDrivingDistance } from "@/lib/api/distance";
+import { fetchTripDistances } from "@/lib/api/distance";
 import {
   DEFAULT_PAYMENT_METHOD,
   PAYMENT_LABELS,
@@ -22,6 +22,7 @@ import {
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
+  PRICING_CONFIG,
   type VehicleTierId,
   isVehicleAvailable,
 } from "@/lib/pricing";
@@ -37,7 +38,6 @@ import {
   bookingEnquiryWhatsAppLink,
   bookingWhatsAppLink,
 } from "@/lib/messages";
-import { SITE } from "@/lib/site";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 import Button from "@/components/ui/Button";
 import Alert from "@/components/ui/Alert";
@@ -52,8 +52,10 @@ export interface BookingFormValues {
   service: string;
   pickup: string;
   dropoff: string;
-  /** Internal: our drive from base to pickup. Never shown as an input. */
-  deadheadDistanceKm: string;
+  /** Internal: our drive from the Centurion hub to pickup. */
+  hubToPickupKm: string;
+  /** Internal: our drive from drop-off back to the hub. */
+  dropoffToHubKm: string;
   distanceKm: string;
   charterHours: string;
   pickupDate: string;
@@ -82,7 +84,7 @@ interface DistanceEndpoint {
 }
 
 const MINIBUS_AVAILABLE = AVAILABLE_VEHICLES.some(
-  (vehicle) => vehicle.id === "group_shuttle"
+  (vehicle) => vehicle.id === "group-shuttle"
 );
 
 const PASSENGER_OPTIONS = MINIBUS_AVAILABLE
@@ -100,7 +102,10 @@ function createDefaultValues(
     service: normalizeService(service || "airport"),
     pickup: pickup || "",
     dropoff: dropoff || "",
-    deadheadDistanceKm: String(presetRoute?.deadheadDistanceKm ?? 0),
+    hubToPickupKm:
+      presetRoute !== null ? String(presetRoute.hubToPickupKm) : "",
+    dropoffToHubKm:
+      presetRoute !== null ? String(presetRoute.dropoffToHubKm) : "",
     distanceKm: "",
     charterHours: "4",
     pickupDate: "",
@@ -149,6 +154,7 @@ export default function BookingForm({
     "idle" | "loading" | "auto" | "error"
   >("idle");
   const [distanceNote, setDistanceNote] = useState("");
+  const [manualRouteConfirmation, setManualRouteConfirmation] = useState(false);
   const pickupPlaceIdRef = useRef<string | undefined>(undefined);
   const dropoffPlaceIdRef = useRef<string | undefined>(undefined);
 
@@ -157,9 +163,17 @@ export default function BookingForm({
   const applyRoutePositioning = useCallback(
     (pickup: string, dropoff: string) => {
       const route = findRouteForTrip(pickup, dropoff);
-      setValue("deadheadDistanceKm", String(route?.deadheadDistanceKm ?? 0), {
-        shouldDirty: true,
-      });
+      setValue(
+        "hubToPickupKm",
+        route !== null ? String(route.hubToPickupKm) : "",
+        { shouldDirty: true }
+      );
+      setValue(
+        "dropoffToHubKm",
+        route !== null ? String(route.dropoffToHubKm) : "",
+        { shouldDirty: true }
+      );
+      setManualRouteConfirmation(false);
     },
     [setValue]
   );
@@ -177,46 +191,35 @@ export default function BookingForm({
       setDistanceNote("");
 
       try {
-        const fetchDistance = (
-          routeOrigin: DistanceEndpoint,
-          routeDestination: DistanceEndpoint
-        ) => {
-          const routeFrom = routeOrigin.address.trim();
-          const routeTo = routeDestination.address.trim();
-          return queryClient.fetchQuery({
-            queryKey: [
-              "distance",
-              routeOrigin.placeId ?? routeFrom,
-              routeDestination.placeId ?? routeTo,
-            ],
-            queryFn: ({ signal }) =>
-              fetchDrivingDistance(
-                {
-                  origin: routeFrom,
-                  destination: routeTo,
-                  originPlaceId: routeOrigin.placeId,
-                  destinationPlaceId: routeDestination.placeId,
-                },
-                signal
-              ),
-            staleTime: 5 * 60_000,
-            retry: false,
-          });
-        };
-        const [deadheadDistanceKm, tripDistanceKm] = await Promise.all([
-          fetchDistance({ address: SITE.address }, origin),
-          fetchDistance(origin, destination),
-        ]);
+        const result = await queryClient.fetchQuery({
+          queryKey: [
+            "trip-distances",
+            origin.placeId ?? from,
+            destination.placeId ?? to,
+          ],
+          queryFn: ({ signal }) =>
+            fetchTripDistances(
+              {
+                origin: from,
+                destination: to,
+                originPlaceId: origin.placeId,
+                destinationPlaceId: destination.placeId,
+              },
+              signal
+            ),
+          staleTime: 5 * 60_000,
+          retry: false,
+        });
 
-        if (deadheadDistanceKm === null || tripDistanceKm === null) {
-          // Distance service not configured - fall back to known route data
-          // and let the customer enter an approximate trip distance.
+        if (result === null) {
+          // Distance service not configured - use published route data where
+          // available; custom routes stay flagged for manual confirmation.
           applyRoutePositioning(from, to);
           setDistanceStatus("idle");
           return;
         }
 
-        if (tripDistanceKm < 1) {
+        if (result.tripKm < 1) {
           applyRoutePositioning(from, to);
           setDistanceStatus("error");
           setDistanceNote(
@@ -225,14 +228,25 @@ export default function BookingForm({
           return;
         }
 
-        setValue("deadheadDistanceKm", String(deadheadDistanceKm), {
+        setValue(
+          "hubToPickupKm",
+          result.hubToPickupKm !== undefined
+            ? String(result.hubToPickupKm)
+            : "",
+          { shouldValidate: true, shouldDirty: true }
+        );
+        setValue(
+          "dropoffToHubKm",
+          result.dropoffToHubKm !== undefined
+            ? String(result.dropoffToHubKm)
+            : "",
+          { shouldValidate: true, shouldDirty: true }
+        );
+        setValue("distanceKm", String(result.tripKm), {
           shouldValidate: true,
           shouldDirty: true,
         });
-        setValue("distanceKm", String(tripDistanceKm), {
-          shouldValidate: true,
-          shouldDirty: true,
-        });
+        setManualRouteConfirmation(result.needsManualConfirmation);
         setDistanceStatus("auto");
       } catch {
         applyRoutePositioning(from, to);
@@ -255,24 +269,49 @@ export default function BookingForm({
     vehicle: values.vehicle,
     pickup: values.pickup,
     dropoff: values.dropoff,
-    deadheadDistanceKm: values.deadheadDistanceKm,
+    hubToPickupKm: values.hubToPickupKm,
+    dropoffToHubKm: values.dropoffToHubKm,
     distanceKm: values.distanceKm,
     charterHours: values.charterHours,
     pickupDate: values.pickupDate,
     pickupTime: values.pickupTime,
+    needsManualConfirmation: manualRouteConfirmation,
   });
+
+  const dzireFare =
+    values.vehicle === "haval-h6-gt" &&
+    Number(values.passengers) <= PRICING_CONFIG.alternateDzireMaxPassengers &&
+    Number(values.luggage) <= PRICING_CONFIG.alternateDzireMaxBags
+      ? resolveFare({
+          service: values.service,
+          vehicle: "suzuki-dzire",
+          pickup: values.pickup,
+          dropoff: values.dropoff,
+          hubToPickupKm: values.hubToPickupKm,
+          dropoffToHubKm: values.dropoffToHubKm,
+          distanceKm: values.distanceKm,
+          charterHours: values.charterHours,
+          pickupDate: values.pickupDate,
+          pickupTime: values.pickupTime,
+          needsManualConfirmation: manualRouteConfirmation,
+        })
+      : null;
+  const alternateDzire =
+    dzireFare && dzireFare.total < fare.total
+      ? { label: "Suzuki Dzire", display: dzireFare.display }
+      : null;
 
   // Keep the vehicle aligned with passenger capacity, ignoring vehicles
   // that are not currently offered.
   useEffect(() => {
     const currentVehicle = getValues("vehicle");
     if (Number(passengers) > 4) {
-      const vehicle: VehicleTierId = "group_shuttle";
+      const vehicle: VehicleTierId = "group-shuttle";
       setValue(
         "vehicle",
         isVehicleAvailable(vehicle) ? vehicle : DEFAULT_VEHICLE
       );
-    } else if (currentVehicle === "group_shuttle") {
+    } else if (currentVehicle === "group-shuttle") {
       setValue("vehicle", DEFAULT_VEHICLE);
     }
   }, [passengers, getValues, setValue]);
@@ -313,6 +352,22 @@ export default function BookingForm({
       distanceKm,
       tripDistanceKm: fare.isCharter ? undefined : fare.tripDistanceKm,
       approachDistanceKm: fare.isCharter ? undefined : fare.approachDistanceKm,
+      pricingMode: fare.isCharter ? undefined : fare.pricingMode,
+      tripKm: fare.isCharter ? undefined : fare.tripKm,
+      hubToPickupKm: fare.isCharter ? undefined : fare.hubToPickupKm,
+      dropoffToHubKm: fare.isCharter ? undefined : fare.dropoffToHubKm,
+      billableDeadheadKm: fare.isCharter ? undefined : fare.billableDeadheadKm,
+      tripCost: fare.isCharter ? undefined : fare.tripCost,
+      deadheadFee: fare.isCharter ? undefined : fare.deadheadFee,
+      emptyReturnFee: fare.isCharter ? undefined : fare.emptyReturnFee,
+      minFareApplied: fare.isCharter ? undefined : fare.minFareApplied,
+      afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
+      holidayFee: fare.isCharter ? undefined : fare.holidayFee,
+      waitingFee: fare.isCharter ? undefined : fare.waitingFee,
+      returnDiscount: fare.isCharter ? undefined : fare.returnDiscount,
+      total: fare.total,
+      needsManualConfirmation: fare.needsManualConfirmation,
+      lineItems: fare.lineItems,
       breakdown: fare.breakdown,
       hours,
       fare: fare.display,
@@ -664,6 +719,11 @@ export default function BookingForm({
         display={fare.display}
         explanation={fare.explanation}
         tollsIncluded={fare.tollsIncluded}
+        pricingMode={fare.isCharter ? undefined : fare.pricingMode}
+        lineItems={fare.lineItems}
+        needsManualConfirmation={fare.needsManualConfirmation}
+        manualConfirmationMessage={fare.manualConfirmationMessage}
+        alternateVehicle={alternateDzire}
       />
 
       {error && <Alert>{error}</Alert>}

@@ -101,7 +101,7 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
         { label: "Passengers", value: "Up to 4 Passengers", icon: <Users className="w-4 h-4 text-[#146C36]" /> },
         { label: "Comfort", value: "Premium SUV Cabin", icon: <Wind className="w-4 h-4 text-[#146C36]" /> },
         { label: "Best For", value: "Executive & Intercity", icon: <RouteIcon className="w-4 h-4 text-[#146C36]" /> },
-        { label: "Rate", value: `${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`, icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
+        { label: "Rate", value: `${formatZAR(VEHICLE_TIERS["haval-h6-gt"].baseRatePerKm)}/km`, icon: <Gauge className="w-4 h-4 text-[#146C36]" /> },
       ]
     : specs;
   const features = [
@@ -225,8 +225,8 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
                 </h3>
                 <p className="text-xs sm:text-sm font-semibold text-emerald-800 mt-1">
                   {isH6Gt
-                    ? `Luxury comfort · ${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`
-                    : `Comfortable · Fuel Efficient · ${formatZAR(VEHICLE_TIERS.suzuki_dzire.baseRatePerKm)}/km`}
+                    ? `Luxury comfort · ${formatZAR(VEHICLE_TIERS["haval-h6-gt"].baseRatePerKm)}/km`
+                    : `Comfortable · Fuel Efficient · ${formatZAR(VEHICLE_TIERS["suzuki-dzire"].baseRatePerKm)}/km`}
                 </p>
 
                 <p className="text-xs sm:text-sm text-gray-600 mt-4 leading-relaxed">
@@ -278,21 +278,21 @@ export default function FleetSection({ onBookRideClick }: FleetSectionProps) {
               <div className="mt-8 pt-6 border-t border-gray-100 space-y-2">
                 <button
                   onClick={() =>
-                    onBookRideClick(isH6Gt ? "haval_h6_gt" : "suzuki_dzire")
+                    onBookRideClick(isH6Gt ? "haval-h6-gt" : "suzuki-dzire")
                   }
                   className="w-full bg-[#0E4D25] hover:bg-[#083E1A] text-white py-3.5 rounded-full font-semibold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 group active:scale-95"
                 >
                   <Zap className="w-4 h-4 text-emerald-300" />
                   <span>
                     {isH6Gt
-                      ? `Book Haval H6 GT · ${formatZAR(VEHICLE_TIERS.haval_h6_gt.baseRatePerKm)}/km`
+                      ? `Book Haval H6 GT · ${formatZAR(VEHICLE_TIERS["haval-h6-gt"].baseRatePerKm)}/km`
                       : "Book Suzuki Dzire"}
                   </span>
                 </button>
                 <button
                   onClick={() =>
                     openChatBooking({
-                      vehicle: isH6Gt ? "haval_h6_gt" : "suzuki_dzire",
+                      vehicle: isH6Gt ? "haval-h6-gt" : "suzuki-dzire",
                     })
                   }
                   className="w-full border border-[#CDE9D6] bg-[#FAFDFB] hover:bg-[#EAF9EE] text-[#146C36] py-3 rounded-full font-semibold text-xs transition-all flex items-center justify-center gap-2 active:scale-95"
