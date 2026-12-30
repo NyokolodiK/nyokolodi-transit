@@ -4,7 +4,10 @@ import type {
   BookingNotification,
   QuoteNotification,
 } from "./notification";
-import { notifyCustomerOnWhatsApp } from "./whatsapp-notify";
+import {
+  buildWhatsAppConfirmationText,
+  notifyCustomerOnWhatsApp,
+} from "./whatsapp-notify";
 
 const BOOKING: BookingNotification = {
   type: "booking",
@@ -112,4 +115,31 @@ test("quote template uses its own name and parameters", async () => {
     ),
     ["Sipho Ndlovu", "QT-10420", "Example Company"]
   );
+});
+
+test("WhatsApp confirmation text includes pricing mode, itemised lines and hub note", () => {
+  const text = buildWhatsAppConfirmationText({
+    ...BOOKING,
+    pricingMode: "distance",
+    tripKm: 21,
+    hubToPickupKm: 40,
+    dropoffToHubKm: 35,
+    tripCost: 325.5,
+    deadheadFee: 175,
+    emptyReturnFee: 0,
+    afterHoursFee: 97.5,
+    holidayFee: 0,
+    waitingFee: 0,
+    returnDiscount: 0,
+    total: 750,
+    fare: "R 750",
+    needsManualConfirmation: false,
+  });
+
+  assert.match(text, /pricingMode: distance/);
+  assert.match(text, /Trip Distance: 21 km/);
+  assert.match(text, /Positioning Fee: R 175/);
+  assert.match(text, /After-Hours: R 97\.50/);
+  assert.match(text, /Final Total: R 750/);
+  assert.match(text, /Per vehicle rate — includes Centurion hub positioning/);
 });

@@ -6,6 +6,7 @@ import {
   buildClientConfirmedWhatsAppUrl,
   buildConfirmUrl,
   processEftConfirmation,
+  recordToBookingNotification,
 } from "./confirm-booking";
 
 const SAMPLE_RECORD: BookingRecord = {
@@ -275,4 +276,28 @@ test("confirm route reports when the customer has no email address", async () =>
   assert.equal(result.response.status, 200);
   assert.match(result.body, /No customer email address was provided/i);
   assert.equal(result.emailCalls.length, 0);
+});
+
+test("recordToBookingNotification restores the stored pricing snapshot", () => {
+  const notification = recordToBookingNotification({
+    ...SAMPLE_RECORD,
+    pricing_breakdown: {
+      pricingMode: "corridor",
+      tripKm: 41,
+      hubToPickupKm: 0,
+      dropoffToHubKm: 38,
+      tripCost: 590,
+      deadheadFee: 0,
+      afterHoursFee: 0,
+      total: 590,
+      needsManualConfirmation: false,
+    },
+  });
+
+  assert.equal(notification.pricingMode, "corridor");
+  assert.equal(notification.tripKm, 41);
+  assert.equal(notification.tripDistanceKm, 41);
+  assert.equal(notification.approachDistanceKm, 0);
+  assert.equal(notification.tripCost, 590);
+  assert.equal(notification.total, 590);
 });

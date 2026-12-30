@@ -7,6 +7,7 @@ import { formatPaymentMethod, normalizePaymentMethod } from "@/lib/payment";
 import { COLORS, FONT_STACK } from "./theme";
 import { EmailLayout } from "./components/EmailLayout";
 import { DetailsCard } from "./components/DetailsCard";
+import { BookingPricingBreakdown } from "./components/BookingPricingBreakdown";
 import { ActionButton } from "./components/ActionButton";
 import { Badge } from "./components/Badge";
 import {
@@ -63,6 +64,8 @@ export default function BookingNotificationEmail(data: BookingNotification) {
         ]}
         footer={{ label: "Estimated Fare", value: data.fare }}
       />
+
+      <BookingPricingBreakdown data={data} />
 
       {data.breakdown && (
         <>

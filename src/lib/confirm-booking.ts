@@ -37,6 +37,11 @@ export function recordToBookingNotification(
     luggage: record.luggage,
     vehicle: record.vehicle,
     distanceKm: record.distance_km ?? undefined,
+    tripDistanceKm:
+      record.pricing_breakdown?.tripKm ?? record.distance_km ?? undefined,
+    approachDistanceKm:
+      record.pricing_breakdown?.hubToPickupKm ?? undefined,
+    ...(record.pricing_breakdown ?? {}),
     hours: record.hours ?? undefined,
     fare: record.fare,
     paymentMethod: record.payment_method,

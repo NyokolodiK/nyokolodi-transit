@@ -156,3 +156,40 @@ test("business booking notification links to the signed reply page", async () =>
     else process.env.NEXT_PUBLIC_SITE_URL = previousSiteUrl;
   }
 });
+
+test("booking confirmation email itemises hybrid pricing and states hub positioning", async () => {
+  await withEmailEnv(async (calls) => {
+    const result = await sendBookingConfirmed({
+      ...BOOKING,
+      pricingMode: "distance",
+      tripKm: 21,
+      hubToPickupKm: 40,
+      dropoffToHubKm: 35,
+      tripCost: 325.5,
+      deadheadFee: 175,
+      emptyReturnFee: 0,
+      minFareApplied: true,
+      afterHoursFee: 97.5,
+      holidayFee: 0,
+      waitingFee: 0,
+      returnDiscount: 0,
+      total: 750,
+      fare: "R 750",
+      needsManualConfirmation: false,
+    });
+
+    assert.equal(result.ok, true);
+    const html = String(calls[0].html);
+    assert.match(html, /pricingMode/);
+    assert.match(html, /distance/);
+    assert.match(html, /Trip Distance/);
+    assert.match(html, /21 km/);
+    assert.match(html, /Positioning Fee/);
+    assert.match(html, /R 175/);
+    assert.match(html, /After-Hours/);
+    assert.match(html, /R 97\.50/);
+    assert.match(html, /Final Total/);
+    assert.match(html, /R 750/);
+    assert.match(html, /Per vehicle rate — includes Centurion hub positioning/);
+  });
+});
