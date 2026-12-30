@@ -209,6 +209,11 @@ test("toBookingRecord persists the hybrid pricing snapshot", () => {
     dropoffToHubKm: 38,
     tripCost: 590,
     deadheadFee: 0,
+    actualVehicleKm: 79,
+    costFloorPerKm: 5.2,
+    operatingCostFloor: 420,
+    costFloorAdjustment: 0,
+    costFloorApplied: false,
     afterHoursFee: 0,
     total: 590,
     lineItems: [
@@ -221,6 +226,10 @@ test("toBookingRecord persists the hybrid pricing snapshot", () => {
   assert.equal(record.pricing_breakdown?.tripKm, 41);
   assert.equal(record.pricing_breakdown?.tripCost, 590);
   assert.equal(record.pricing_breakdown?.total, 590);
+  assert.equal(record.pricing_breakdown?.actualVehicleKm, 79);
+  assert.equal(record.pricing_breakdown?.costFloorPerKm, 5.2);
+  assert.equal(record.pricing_breakdown?.operatingCostFloor, 420);
+  assert.equal(record.pricing_breakdown?.costFloorApplied, false);
   assert.equal(record.pricing_breakdown?.lineItems?.length, 1);
 });
 

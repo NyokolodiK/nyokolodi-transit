@@ -31,8 +31,10 @@ export interface VehicleTierConfig {
   /**
    * Conservative all-in operating cost floor per vehicle-km in ZAR (fuel,
    * maintenance, tyres, insurance, licensing, depreciation and driver
-   * allowance). Used only as a final no-loss guardrail; normal per-km rates
-   * sit well above it.
+   * allowance). Used as a final no-loss guardrail on distance quotes;
+   * normal per-km rates sit well above it. The Dzire/Haval values are
+   * calibrated to the highest levels that keep the fixed benchmark fares
+   * unchanged.
    */
   operatingCostFloorPerKm: number;
   charterPerHour: number;
@@ -50,7 +52,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     ratePerKm: 12.5,
     baseRatePerKm: 12.5,
     minFare: 400,
-    operatingCostFloorPerKm: 5,
+    operatingCostFloorPerKm: 5.2,
     charterPerHour: 400,
     charterMinimumHours: 2,
     available: true,
@@ -63,7 +65,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     ratePerKm: 15.5,
     baseRatePerKm: 15.5,
     minFare: 650,
-    operatingCostFloorPerKm: 7.5,
+    operatingCostFloorPerKm: 7.7,
     charterPerHour: 400,
     charterMinimumHours: 2,
     available: true,
@@ -73,11 +75,11 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     label: "Group Shuttle (Minibus)",
     shortLabel: "Group Shuttle (5-14 pass)",
     seats: "5-14",
-    ratePerKm: 16,
-    baseRatePerKm: 16,
-    minFare: 550,
-    operatingCostFloorPerKm: 8.5,
-    charterPerHour: 500,
+    ratePerKm: 18,
+    baseRatePerKm: 18,
+    minFare: 800,
+    operatingCostFloorPerKm: 10,
+    charterPerHour: 600,
     charterMinimumHours: 2,
     available: false,
   },

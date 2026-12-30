@@ -71,9 +71,9 @@ passenger**, and include positioning from the Centurion hub.
 
 | Vehicle | Rate / km | Minimum fare | Operating cost floor / km | Day charter |
 |---|---|---|---|---|
-| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 | R5.00 | R400/hr (2-hr min) |
-| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 | R7.50 | R400/hr (2-hr min) |
-| Group Shuttle (minibus, 5–14 pax) | R16 | R550 | R8.50 | R500/hr (2-hr min) |
+| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 | R5.20 | R400/hr (2-hr min) |
+| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 | R7.70 | R400/hr (2-hr min) |
+| Group Shuttle (minibus, 5–14 pax, quote-only) | R18 | R800 | R10.00 | R600/hr (2-hr min) |
 
 **Fixed daytime one-way airport corridors** (all-inclusive, tolls included,
 parking excluded):
@@ -94,8 +94,11 @@ parking excluded):
 - **No-loss floor:** distance quotes are floored at the vehicle's operating
   cost floor × actual vehicle km driven (including free hub legs and the
   return-to-hub leg). When the normal fare is lower, a transparent "Minimum
-  Cost Recovery" line lifts it to the floor (rounded up to R10). Fixed
-  corridor fares remain commercial flat rates.
+  Cost Recovery" line lifts it to the floor (rounded up to R10). The Dzire and
+  Haval floors are set to the highest values that keep the required benchmark
+  fares exact (e.g. Pinehaven → Lanseria at R750/R500), with the Group Shuttle
+  quote-only vehicle repriced above its own floor. Fixed corridor fares remain
+  commercial flat rates.
 - **Return trips:** 10% off the return leg only, applied before surcharges.
 - **Waiting:** R200/hour, default 0.
 - **Time surcharges:** after-hours pickups 21:00–06:00 SAST inclusive add 15%
@@ -122,7 +125,9 @@ parking excluded):
   and about €52 (≈R1,000) for OR Tambo ↔ Lanseria. The operating cost floors
   above are the no-loss guardrail for lower-margin distance trips; review them
   and all rates against fuel, maintenance, insurance, depreciation and driver
-  costs in `src/lib/pricing/config.ts`.
+  costs in `src/lib/pricing/config.ts`. Each booking persists the actual
+  vehicle km, cost floor and recovery adjustment in its pricing snapshot so
+  margin can be reviewed from real trip data.
 - Day-charter bookings are billed per hour instead of per km.
 
 Edit the typed rates, corridors, surcharges and guardrails in

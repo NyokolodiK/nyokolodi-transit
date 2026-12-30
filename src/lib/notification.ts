@@ -20,7 +20,11 @@ export interface BookingPricingSnapshot {
   deadheadFee?: number;
   emptyReturnFee?: number;
   minFareApplied?: boolean;
+  actualVehicleKm?: number;
+  costFloorPerKm?: number;
+  operatingCostFloor?: number;
   costFloorAdjustment?: number;
+  costFloorApplied?: boolean;
   afterHoursFee?: number;
   holidayFee?: number;
   waitingFee?: number;

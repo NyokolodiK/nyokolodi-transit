@@ -240,9 +240,13 @@ export function buildChatBookingPayload(
     deadheadFee: fare.isCharter ? undefined : fare.deadheadFee,
     emptyReturnFee: fare.isCharter ? undefined : fare.emptyReturnFee,
     minFareApplied: fare.isCharter ? undefined : fare.minFareApplied,
+    actualVehicleKm: fare.isCharter ? undefined : fare.actualVehicleKm,
+    costFloorPerKm: fare.isCharter ? undefined : fare.costFloorPerKm,
+    operatingCostFloor: fare.isCharter ? undefined : fare.operatingCostFloor,
     costFloorAdjustment: fare.isCharter
       ? undefined
       : fare.costFloorAdjustment,
+    costFloorApplied: fare.isCharter ? undefined : fare.costFloorApplied,
     afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
     holidayFee: fare.isCharter ? undefined : fare.holidayFee,
     waitingFee: fare.isCharter ? undefined : fare.waitingFee,

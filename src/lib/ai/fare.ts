@@ -27,7 +27,11 @@ export interface FareEstimate {
   deadheadFee?: number;
   emptyReturnFee?: number;
   minFareApplied?: boolean;
+  actualVehicleKm?: number;
+  costFloorPerKm?: number;
+  operatingCostFloor?: number;
   costFloorAdjustment?: number;
+  costFloorApplied?: boolean;
   afterHoursFee?: number;
   holidayFee?: number;
   waitingFee?: number;
@@ -117,7 +121,11 @@ export function estimateDirectiveFare(
     deadheadFee: quote.deadheadFee,
     emptyReturnFee: quote.emptyReturnFee,
     minFareApplied: quote.minFareApplied,
+    actualVehicleKm: quote.actualVehicleKm,
+    costFloorPerKm: quote.costFloorPerKm,
+    operatingCostFloor: quote.operatingCostFloor,
     costFloorAdjustment: quote.costFloorAdjustment,
+    costFloorApplied: quote.costFloorApplied,
     afterHoursFee: quote.afterHoursFee,
     holidayFee: quote.holidayFee,
     waitingFee: quote.waitingFee,
