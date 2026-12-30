@@ -1,6 +1,9 @@
 import {
+  PRICING_CONFIG,
+  VEHICLE_TIERS,
   calculateQuote,
   formatZAR,
+  normalizeCorridorId,
   type CorridorId,
   type VehicleTierId,
 } from "./pricing";
@@ -240,7 +243,10 @@ export interface RouteInfo {
   origin: Location;
   destination: Location;
   distanceKm: number;
+  /** Backwards-compatible alias for hubToPickupKm. */
   deadheadDistanceKm: number;
+  hubToPickupKm: number;
+  dropoffToHubKm: number;
   chargeableDistanceKm: number;
   travelMinutes: number;
   isAirport: boolean;
@@ -251,6 +257,24 @@ export interface RouteInfo {
   h6gt: { total: number; display: string };
   minibus: { total: number; display: string };
   related: string[];
+}
+
+export interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
+export interface CorridorEndpoint {
+  /** Free-text address or a canonical location/zone name. */
+  address?: string;
+  /** Optional explicit zone/location ID (e.g. "centurion", "or-tambo-airport"). */
+  zone?: string;
+  /** Google Places place ID (kept for future place-based matching). */
+  placeId?: string;
+  /** Optional coordinates from a maps provider or prefill. */
+  lat?: number;
+  lng?: number;
+  coordinates?: Coordinates;
 }
 
 /** Neutral weekday daytime used for advertised route prices. */
@@ -270,22 +294,134 @@ export function resolveAirportCorridor(
   return null;
 }
 
+function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
+  const earthRadius = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+function endpointCoordinates(endpoint: CorridorEndpoint): Coordinates | null {
+  if (endpoint.coordinates) return endpoint.coordinates;
+  if (typeof endpoint.lat === "number" && typeof endpoint.lng === "number") {
+    return { lat: endpoint.lat, lng: endpoint.lng };
+  }
+  return null;
+}
+
+const CENTURION_LOCATION = LOCATION_BY_ID.get("centurion")!;
+const OR_TAMBO_LOCATION = LOCATION_BY_ID.get("or-tambo-airport")!;
+const LANSERIA_LOCATION = LOCATION_BY_ID.get("lanseria-airport")!;
+
+function endpointMatchesLocation(
+  endpoint: CorridorEndpoint,
+  location: Location,
+  radiusKm: number
+): boolean {
+  const explicitValues = [endpoint.zone, endpoint.address].filter(
+    (value): value is string => Boolean(value && value.trim())
+  );
+
+  for (const value of explicitValues) {
+    const normalizedZone = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+    if (
+      normalizedZone === location.id ||
+      normalizedZone.replace(/-/g, "") === location.id.replace(/-/g, "")
+    ) {
+      return true;
+    }
+  }
+
+  for (const value of explicitValues) {
+    const matched = findLocationForAddress(value);
+    if (matched?.id === location.id) return true;
+  }
+
+  const coords = endpointCoordinates(endpoint);
+  if (coords && haversineDistanceKm(coords, location) <= radiusKm) {
+    return true;
+  }
+  return false;
+}
+
+function isCenturionEndpoint(endpoint: CorridorEndpoint): boolean {
+  return endpointMatchesLocation(
+    endpoint,
+    CENTURION_LOCATION,
+    PRICING_CONFIG.centurionZoneRadiusKm
+  );
+}
+
+function isOrTamboEndpoint(endpoint: CorridorEndpoint): boolean {
+  return endpointMatchesLocation(
+    endpoint,
+    OR_TAMBO_LOCATION,
+    PRICING_CONFIG.airportMatchRadiusKm
+  );
+}
+
+function isLanseriaEndpoint(endpoint: CorridorEndpoint): boolean {
+  return endpointMatchesLocation(
+    endpoint,
+    LANSERIA_LOCATION,
+    PRICING_CONFIG.airportMatchRadiusKm
+  );
+}
+
+/**
+ * Detects a fixed Centurion ↔ OR Tambo / Lanseria corridor from text,
+ * explicit zones, or coordinates. Corridors require one Centurion-zone
+ * endpoint and one airport endpoint.
+ */
+export function detectCorridor(
+  pickup: CorridorEndpoint | string,
+  dropoff: CorridorEndpoint | string
+): CorridorId | null {
+  const from: CorridorEndpoint =
+    typeof pickup === "string" ? { address: pickup } : pickup;
+  const to: CorridorEndpoint =
+    typeof dropoff === "string" ? { address: dropoff } : dropoff;
+
+  const fromCenturion = isCenturionEndpoint(from);
+  const toCenturion = isCenturionEndpoint(to);
+  if (fromCenturion === toCenturion) return null;
+
+  const airportEndpoint = fromCenturion ? to : from;
+  const explicitCorridor =
+    normalizeCorridorId(airportEndpoint.zone) ??
+    normalizeCorridorId(airportEndpoint.address);
+  if (explicitCorridor) return explicitCorridor;
+  if (isOrTamboEndpoint(airportEndpoint)) return "centurion_or_tambo";
+  if (isLanseriaEndpoint(airportEndpoint)) return "centurion_lanseria";
+  return null;
+}
+
+/** Alias kept for call sites that describe the same detection. */
+export const detectAirportCorridor = detectCorridor;
+
 function buildFare(
-  distanceKm: number,
-  deadheadDistanceKm: number,
+  tripKm: number,
+  hubToPickupKm: number,
+  dropoffToHubKm: number,
   vehicle: VehicleTierId,
   corridor: CorridorId | null
 ) {
   const quote = calculateQuote({
     vehicle,
     corridor,
-    tripDistanceKm: distanceKm,
-    approachDistanceKm: deadheadDistanceKm,
+    tripKm,
+    hubToPickupKm,
+    dropoffToHubKm,
     pickupDateTime: ROUTE_FARE_REFERENCE_DATETIME,
   });
   return {
-    total: quote.totalRoundedZar,
-    display: formatZAR(quote.totalRoundedZar),
+    total: quote.total,
+    display: formatZAR(quote.total),
   };
 }
 
@@ -299,9 +435,14 @@ function resolveServiceType(origin: Location, destination: Location): string {
 
 function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
   const distanceKm = routeDistanceKm(origin.id, destination.id);
-  const deadheadDistanceKm =
+  const hubToPickupKm =
     origin.id === "centurion" ? 0 : routeDistanceKm("centurion", origin.id);
-  const chargeableDistanceKm = distanceKm + deadheadDistanceKm;
+  const dropoffToHubKm =
+    destination.id === "centurion"
+      ? 0
+      : routeDistanceKm(destination.id, "centurion");
+  const deadheadDistanceKm = hubToPickupKm;
+  const chargeableDistanceKm = distanceKm + hubToPickupKm;
   const corridor = resolveAirportCorridor(origin.id, destination.id);
   return {
     slug: routeSlug(origin.id, destination.id),
@@ -309,14 +450,34 @@ function buildRouteInfo(origin: Location, destination: Location): RouteInfo {
     destination,
     distanceKm,
     deadheadDistanceKm,
+    hubToPickupKm,
+    dropoffToHubKm,
     chargeableDistanceKm,
     travelMinutes: estimateTravelMinutes(distanceKm),
     isAirport: origin.type === "airport" || destination.type === "airport",
     serviceType: resolveServiceType(origin, destination),
     corridor,
-    sedan: buildFare(distanceKm, deadheadDistanceKm, "suzuki_dzire", corridor),
-    h6gt: buildFare(distanceKm, deadheadDistanceKm, "haval_h6_gt", corridor),
-    minibus: buildFare(distanceKm, deadheadDistanceKm, "group_shuttle", corridor),
+    sedan: buildFare(
+      distanceKm,
+      hubToPickupKm,
+      dropoffToHubKm,
+      "suzuki-dzire",
+      corridor
+    ),
+    h6gt: buildFare(
+      distanceKm,
+      hubToPickupKm,
+      dropoffToHubKm,
+      "haval-h6-gt",
+      corridor
+    ),
+    minibus: buildFare(
+      distanceKm,
+      hubToPickupKm,
+      dropoffToHubKm,
+      "group-shuttle",
+      corridor
+    ),
     related: [],
   };
 }
@@ -534,11 +695,35 @@ export function buildFaqs(route: RouteInfo): RouteFaq[] {
     },
     {
       question: `Do you operate 24/7 between ${origin.name} and ${destination.name}?`,
-      answer: `Yes. Nyokolodi Transit operates 24 hours a day, 7 days a week. Pickups between 20:00 and 05:30 carry a 15% after-hours surcharge. Public holidays add 25% and peak festive dates (25-26 December and 1 January) 35%; only the highest single surcharge applies. Surcharges are shown clearly before you confirm.`,
+      answer: `Yes. Nyokolodi Transit operates 24 hours a day, 7 days a week. Pickups between ${String(
+        PRICING_CONFIG.afterHoursStartHour
+      ).padStart(2, "0")}:${String(
+        PRICING_CONFIG.afterHoursStartMinute
+      ).padStart(2, "0")} and ${String(
+        PRICING_CONFIG.afterHoursEndHour
+      ).padStart(2, "0")}:${String(
+        PRICING_CONFIG.afterHoursEndMinute
+      ).padStart(2, "0")} carry a ${
+        PRICING_CONFIG.afterHoursPercent
+      }% after-hours surcharge capped at ${formatZAR(
+        PRICING_CONFIG.afterHoursCapZar
+      )}. Configured public holiday or festive dates add ${
+        PRICING_CONFIG.publicHolidayPercent
+      }%, and surcharges are shown clearly before you confirm.`,
     },
     {
       question: `Can I book a return trip or a full-day charter?`,
-      answer: `Absolutely. You can book a return transfer (10% off the return leg) or a day charter billed per hour - R400/hour for the sedan and Haval H6 GT, or R500/hour for the group shuttle, with a 2-hour minimum.`,
+      answer: `Absolutely. You can book a return transfer (${Math.round(
+        PRICING_CONFIG.returnTripDiscountRate * 100
+      )}% off the return leg) or a day charter billed per hour - ${formatZAR(
+        VEHICLE_TIERS["suzuki-dzire"].charterPerHour
+      )}/hour for the sedan, ${formatZAR(
+        VEHICLE_TIERS["haval-h6-gt"].charterPerHour
+      )}/hour for the Haval H6 GT, or ${formatZAR(
+        VEHICLE_TIERS["group-shuttle"].charterPerHour
+      )}/hour for the group shuttle, with a ${
+        VEHICLE_TIERS["suzuki-dzire"].charterMinimumHours
+      }-hour minimum.`,
     },
   ];
 

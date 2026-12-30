@@ -199,3 +199,77 @@ test("confirmEftBooking patches booking status to confirmed_paid", async () => {
   );
   assert.equal(calledMethod, "PATCH");
 });
+
+test("toBookingRecord persists the hybrid pricing snapshot", () => {
+  const record = toBookingRecord({
+    ...SAMPLE_BOOKING,
+    pricingMode: "corridor",
+    tripKm: 41,
+    hubToPickupKm: 0,
+    dropoffToHubKm: 38,
+    tripCost: 590,
+    deadheadFee: 0,
+    actualVehicleKm: 79,
+    costFloorPerKm: 5.2,
+    operatingCostFloor: 420,
+    costFloorAdjustment: 0,
+    costFloorApplied: false,
+    afterHoursFee: 0,
+    total: 590,
+    lineItems: [
+      { key: "total", label: "Final Total", amount: 590, display: "R 590" },
+    ],
+    needsManualConfirmation: false,
+  });
+
+  assert.equal(record.pricing_breakdown?.pricingMode, "corridor");
+  assert.equal(record.pricing_breakdown?.tripKm, 41);
+  assert.equal(record.pricing_breakdown?.tripCost, 590);
+  assert.equal(record.pricing_breakdown?.total, 590);
+  assert.equal(record.pricing_breakdown?.actualVehicleKm, 79);
+  assert.equal(record.pricing_breakdown?.costFloorPerKm, 5.2);
+  assert.equal(record.pricing_breakdown?.operatingCostFloor, 420);
+  assert.equal(record.pricing_breakdown?.costFloorApplied, false);
+  assert.equal(record.pricing_breakdown?.lineItems?.length, 1);
+});
+
+test("saveBooking retries without the pricing snapshot when migration 005 is missing", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const booking = {
+    ...SAMPLE_BOOKING,
+    pricingMode: "corridor" as const,
+    tripKm: 41,
+    total: 590,
+  };
+
+  const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body ?? "{}")));
+    if (bodies.length === 1) {
+      return new Response(
+        JSON.stringify({
+          code: "PGRST204",
+          message:
+            "Could not find the 'pricing_breakdown' column of 'bookings' in the schema cache",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify([toBookingRecord(SAMPLE_BOOKING)]), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const result = await saveBooking(booking, {
+    env: {
+      SUPABASE_URL: "https://demo.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "srv-key",
+    },
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies[0].pricing_breakdown);
+  assert.equal(bodies[1].pricing_breakdown, undefined);
+});

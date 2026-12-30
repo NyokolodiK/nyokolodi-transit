@@ -55,8 +55,10 @@ Emails go out through Resend.
 The website's corporate quote form selects a vehicle from the same currently
 available fleet as the booking form, plus the requested fleet size. Apply
 `003_quote_vehicle_type.sql` to add the vehicle type to existing Supabase quote
-records, and `004_booking_dispatch_status.sql` to track new bookings as awaiting
-dispatch confirmation instead of treating cash requests as already confirmed.
+records, `004_booking_dispatch_status.sql` to track new bookings as awaiting
+dispatch confirmation instead of treating cash requests as already confirmed,
+and `005_booking_pricing.sql` to persist the itemised pricing snapshot with
+each booking (booking inserts fall back cleanly until it is applied).
 
 ### Pricing
 Pricing lives in **one pure module**: `src/lib/pricing/` (`config.ts` for the
@@ -64,42 +66,68 @@ typed configuration, `holidays.ts` for SA public holidays, `calculateQuote.ts`
 for the deterministic quote engine, plus date/format helpers). No database or
 network calls are made while calculating a fare. Every consumer — booking
 form, route pages, AI chat, WhatsApp assistant and emails — uses the same
-engine.
+hybrid distance + corridor engine. **Rates are per vehicle, never per
+passenger**, and include positioning from the Centurion hub.
 
-| Vehicle | Rate / km | Minimum fare | Day charter |
-|---|---|---|---|
-| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 (covers 32 km) | R400/hr (2-hr min) |
-| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 (covers 42 km) | R400/hr (2-hr min) |
-| Group Shuttle (minibus, 5–14 pax) | R16 | R550 | R500/hr (2-hr min) |
+| Vehicle | Rate / km | Minimum fare | Operating cost floor / km | Day charter |
+|---|---|---|---|---|
+| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 | R5.20 | R400/hr (2-hr min) |
+| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 | R7.70 | R400/hr (2-hr min) |
+| Group Shuttle (minibus, 5–14 pax, quote-only) | R18 | R800 | R10.00 | R600/hr (2-hr min) |
 
-**Fixed airport corridors** (all-inclusive, tolls included, parking excluded):
+**Fixed daytime one-way airport corridors** (all-inclusive, tolls included,
+parking excluded):
 
 | Corridor | Suzuki Dzire | Haval H6 GT |
 |---|---|---|
 | Centurion ↔ OR Tambo | R590 | R790 |
 | Centurion ↔ Lanseria | R650 | R850 |
 
-- **Out-of-area pickups:** the first 20 km from the Centurion hub is free;
-  further approach distance is R6.50/km (including inbound airport pickups).
-- **Long-distance custom trips:** standard rates apply for the first 100 km;
-  additional kilometres use reduced long-distance rates — Suzuki Dzire
-  R9.20/km and Haval H6 GT R11.50/km. One-way 399 km totals about R4,000 for a
-  Dzire and R4,990 for an H6 GT. This replaces the old empty-return cliff for
-  bookable vehicles; the quote-only group shuttle keeps an empty-return fee
-  over 100 km.
-- **Return trips:** 10% off the return leg only, never below the vehicle's
-  minimum fare.
-- **Wait-and-return:** genuine waits of 2 hours or more are billed as a return
-  trip plus waiting from the first 30-minute block (no free allowance).
-- **Waiting:** R200/hour in started 30-minute blocks (R100 each) after 30
-  minutes free (45 minutes for airport arrivals).
-- **Time surcharges:** after-hours 20:00–05:30 SAST +15% (capped at R120 on
-  fixed airport corridors); SA public holidays +25%; peak festive 25–26
-  December and 1 January +35%. Only the highest single surcharge applies.
-- **Tolls:** included on fixed airport corridor fares; custom-route tolls are
-  passed through. Parking is always excluded.
-- **Rounding:** components are exact to the cent; only the final total is
-  rounded to the nearest R10 (half-up), with the adjustment shown.
+- **Non-corridor trips up to 100 km:** `tripKm × ratePerKm` plus hub
+  positioning. The first 20 km from the Centurion hub to pickup and the first
+  20 km from drop-off back to the hub are free; excess positioning is R5.00/km
+  per leg. The vehicle minimum fare is compared against this pre-surcharge
+  subtotal.
+- **Long-distance trips over 100 km:** no R5/km hub positioning is added.
+  One-way trips without a return load add an empty-return recovery of 50% of
+  the one-leg trip cost; round trips and trips with a return load do not.
+- **No-loss floor:** distance quotes are floored at the vehicle's operating
+  cost floor × actual vehicle km driven (including free hub legs and the
+  return-to-hub leg). When the normal fare is lower, a transparent "Minimum
+  Cost Recovery" line lifts it to the floor (rounded up to R10). The Dzire and
+  Haval floors are set to the highest values that keep the required benchmark
+  fares exact (e.g. Pinehaven → Lanseria at R750/R500), with the Group Shuttle
+  quote-only vehicle repriced above its own floor. Fixed corridor fares remain
+  commercial flat rates.
+- **Return trips:** 10% off the return leg only, applied before surcharges.
+- **Waiting:** R200/hour, default 0.
+- **Time surcharges:** after-hours pickups 21:00–06:00 SAST inclusive add 15%
+  of the subtotal, capped at R120. Configured public-holiday/festive dates add
+  25% (the festive list takes precedence; both date lists are empty and off by
+  default). After-hours and holiday surcharges can both apply.
+- **Tolls:** included on fixed corridor fares; custom-route tolls are passed
+  through. Parking is always excluded.
+- **Rounding:** components are exact to the cent; only the final client-facing
+  total is rounded to the nearest R10. The no-loss floor is applied before
+  rounding.
+- **Dispatch hub:** configured by `DISPATCH_HUB_ADDRESS` (default
+  `Centurion, Gauteng, South Africa`) and optional `DISPATCH_HUB_LAT` /
+  `DISPATCH_HUB_LNG`. The three distance legs (pickup → drop-off, hub → pickup,
+  drop-off → hub) are fetched in parallel with caching. If either hub leg
+  cannot resolve, the quote shows "Manual route confirmation required (outside
+  instant quote radius)" rather than silently falling back to point-to-point
+  pricing.
+- **Market position:** corridor entry fares (R590 OR Tambo / R650 Lanseria per
+  vehicle, up to 4 passengers) are positioned below typical South African
+  private airport-transfer quotes and often below a shared shuttle priced per
+  person. For reference, Welcome Pickups' Johannesburg page (checked December
+  2026) lists a sedan from about €30 (≈R590) for OR Tambo ↔ Johannesburg CBD
+  and about €52 (≈R1,000) for OR Tambo ↔ Lanseria. The operating cost floors
+  above are the no-loss guardrail for lower-margin distance trips; review them
+  and all rates against fuel, maintenance, insurance, depreciation and driver
+  costs in `src/lib/pricing/config.ts`. Each booking persists the actual
+  vehicle km, cost floor and recovery adjustment in its pricing snapshot so
+  margin can be reviewed from real trip data.
 - Day-charter bookings are billed per hour instead of per km.
 
 Edit the typed rates, corridors, surcharges and guardrails in

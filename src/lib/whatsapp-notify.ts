@@ -1,5 +1,9 @@
 import type { NotificationPayload } from "./notification";
 import {
+  PER_VEHICLE_POSITIONING_NOTE,
+  formatBookingPricingLines,
+} from "./pricing";
+import {
   getWhatsAppConfig,
   sendWhatsAppTemplate,
   sendWhatsAppText,
@@ -27,14 +31,39 @@ const TEMPLATE_ENV_KEYS = {
   },
 } as const;
 
+export function buildWhatsAppConfirmationText(
+  payload: NotificationPayload
+): string {
+  return summaryLines(payload).join("\n");
+}
+
 function summaryLines(payload: NotificationPayload): string[] {
   if (payload.type === "booking") {
+    const pricingLines = formatBookingPricingLines({
+      pricingMode: payload.pricingMode,
+      tripKm: payload.tripKm,
+      tripDistanceKm: payload.tripDistanceKm,
+      distanceKm: payload.distanceKm,
+      tripCost: payload.tripCost,
+      deadheadFee: payload.deadheadFee,
+      emptyReturnFee: payload.emptyReturnFee,
+      costFloorAdjustment: payload.costFloorAdjustment,
+      returnDiscount: payload.returnDiscount,
+      afterHoursFee: payload.afterHoursFee,
+      holidayFee: payload.holidayFee,
+      waitingFee: payload.waitingFee,
+      total: payload.total,
+      fare: payload.fare,
+      needsManualConfirmation: payload.needsManualConfirmation,
+    });
     return [
       `Hi ${payload.name}, thanks for your booking request with Nyokolodi Transit!`,
       `Reference: ${payload.reference}`,
       `Route: ${payload.pickup} to ${payload.dropoff}`,
       `When: ${payload.date || "As soon as possible"} ${payload.time}`.trim(),
-      `Estimated fare: ${payload.fare}`,
+      `Vehicle: ${payload.vehicle}`,
+      ...pricingLines,
+      PER_VEHICLE_POSITIONING_NOTE,
       `Payment: ${payload.paymentMethod === "cash" ? "Cash on pickup" : "Bank EFT"}`,
       "Our team will confirm your driver details shortly.",
     ];
@@ -89,7 +118,7 @@ export async function notifyCustomerOnWhatsApp(
   if (!config || !payload.phone) return null;
 
   if ((options.mode ?? "template") === "session") {
-    return sendWhatsAppText(payload.phone, summaryLines(payload).join("\n"), {
+    return sendWhatsAppText(payload.phone, buildWhatsAppConfirmationText(payload), {
       config,
       fetchImpl: options.fetchImpl,
     });

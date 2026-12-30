@@ -1,6 +1,7 @@
 import { PaymentMethod } from "./payment";
 import {
   DEFAULT_VEHICLE,
+  MANUAL_CONFIRMATION_MESSAGE,
   VEHICLE_TIERS,
   buildPickupDateTime,
   calculateCharterFare,
@@ -8,10 +9,15 @@ import {
   formatCustomerExplanation,
   formatInternalBreakdown,
   formatZAR,
+  normalizeCorridorId,
+  type CorridorId,
+  type PricingMode,
+  type QuoteBreakdown,
+  type QuoteLineItem,
   type VehicleTierConfig,
   type VehicleTierId,
 } from "./pricing";
-import { findRouteForTrip } from "./routes";
+import { detectCorridor } from "./routes";
 
 export const SERVICE_CATEGORIES = [
   { id: "airport", label: "Airport Transfer" },
@@ -54,22 +60,42 @@ export interface FareValues {
   vehicle: VehicleTierId;
   pickup?: string;
   dropoff?: string;
+  /** Optional explicit corridor / zone / coordinates for detection. */
+  corridor?: CorridorId | string | null;
+  pickupZone?: string;
+  dropoffZone?: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropoffLat?: number;
+  dropoffLng?: number;
+  /** Internal: driving distance from dispatch hub to pickup, in km. */
+  hubToPickupKm?: string;
+  /** Internal: driving distance from drop-off back to the hub, in km. */
+  dropoffToHubKm?: string;
+  /** Backwards-compatible alias for hubToPickupKm. */
   deadheadDistanceKm?: string;
+  /** Passenger trip distance for one leg, in km. */
   distanceKm: string;
   charterHours: string;
   pickupDate?: string;
   pickupTime: string;
   isRoundTrip?: boolean;
+  waitingHours?: number;
   waitingMinutes?: number;
   tollsZar?: number;
+  needsManualConfirmation?: boolean;
 }
 
 export interface FareResult {
   isCharter: boolean;
   vehicleRate: VehicleTierConfig;
-  /** Total chargeable distance (trip + approach) for internal storage. */
+  /** Total chargeable distance (trip + pickup positioning) for internal storage. */
   distanceKm: number;
   tripDistanceKm: number;
+  tripKm: number;
+  hubToPickupKm: number;
+  dropoffToHubKm: number;
+  /** Backwards-compatible alias for hubToPickupKm. */
   approachDistanceKm: number;
   billableHours: number;
   total: number;
@@ -78,6 +104,35 @@ export interface FareResult {
   /** Detailed internal breakdown for staff notifications only. */
   breakdown: string;
   tollsIncluded: boolean;
+  pricingMode: PricingMode;
+  corridor: CorridorId | null;
+  billableDeadheadKm: number;
+  tripCost: number;
+  deadheadFee: number;
+  emptyReturnFee: number;
+  minFareApplied: boolean;
+  actualVehicleKm: number;
+  costFloorPerKm: number;
+  operatingCostFloor: number;
+  costFloorAdjustment: number;
+  costFloorApplied: boolean;
+  afterHoursFee: number;
+  holidayFee: number;
+  waitingFee: number;
+  returnDiscount: number;
+  needsManualConfirmation: boolean;
+  manualConfirmationMessage: string | null;
+  lineItems: QuoteLineItem[];
+  quote: QuoteBreakdown | null;
+}
+
+function parseOptionalDistance(value?: string): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  const trimmed = String(value).trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return parsed;
 }
 
 /**
@@ -88,11 +143,11 @@ export function resolveFare(values: FareValues): FareResult {
   const vehicle = values.vehicle ?? DEFAULT_VEHICLE;
   const vehicleRate = VEHICLE_TIERS[vehicle] ?? VEHICLE_TIERS[DEFAULT_VEHICLE];
   const isCharter = values.service === "hourly";
-  const tripDistanceKm = Math.max(0, Number(values.distanceKm) || 0);
-  const approachDistanceKm = Math.max(
-    0,
-    Number(values.deadheadDistanceKm) || 0
-  );
+  const tripKm = Math.max(0, Number(values.distanceKm) || 0);
+  const hubToPickupKm =
+    parseOptionalDistance(values.hubToPickupKm) ??
+    parseOptionalDistance(values.deadheadDistanceKm);
+  const dropoffToHubKm = parseOptionalDistance(values.dropoffToHubKm);
   const hours = Math.max(0, Number(values.charterHours) || 0);
 
   if (isCharter) {
@@ -103,9 +158,12 @@ export function resolveFare(values: FareValues): FareResult {
     return {
       isCharter,
       vehicleRate,
-      distanceKm: tripDistanceKm + approachDistanceKm,
-      tripDistanceKm,
-      approachDistanceKm,
+      distanceKm: tripKm + (hubToPickupKm ?? 0),
+      tripDistanceKm: tripKm,
+      tripKm,
+      hubToPickupKm: hubToPickupKm ?? 0,
+      dropoffToHubKm: dropoffToHubKm ?? 0,
+      approachDistanceKm: hubToPickupKm ?? 0,
       billableHours: charterFare.billableHours,
       total: charterFare.total,
       display: formatZAR(charterFare.total),
@@ -114,34 +172,103 @@ export function resolveFare(values: FareValues): FareResult {
         charterFare.hourlyRate
       )}/hr = ${formatZAR(charterFare.total)}`,
       tollsIncluded: false,
+      pricingMode: "distance",
+      corridor: null,
+      billableDeadheadKm: 0,
+      tripCost: charterFare.total,
+      deadheadFee: 0,
+      emptyReturnFee: 0,
+      minFareApplied: charterFare.minimumApplied,
+      actualVehicleKm: 0,
+      costFloorPerKm: vehicleRate.operatingCostFloorPerKm,
+      operatingCostFloor: 0,
+      costFloorAdjustment: 0,
+      costFloorApplied: false,
+      afterHoursFee: 0,
+      holidayFee: 0,
+      waitingFee: 0,
+      returnDiscount: 0,
+      needsManualConfirmation: false,
+      manualConfirmationMessage: null,
+      lineItems: [],
+      quote: null,
     };
   }
 
-  const route = findRouteForTrip(values.pickup, values.dropoff);
+  const explicitCorridor = normalizeCorridorId(values.corridor ?? null);
+  const detectedCorridor =
+    explicitCorridor ??
+    detectCorridor(
+      {
+        address: values.pickup,
+        zone: values.pickupZone,
+        lat: values.pickupLat,
+        lng: values.pickupLng,
+      },
+      {
+        address: values.dropoff,
+        zone: values.dropoffZone,
+        lat: values.dropoffLat,
+        lng: values.dropoffLng,
+      }
+    );
+
   const quote = calculateQuote({
     vehicle,
-    corridor: route?.corridor ?? null,
-    tripDistanceKm,
-    approachDistanceKm,
+    corridor: detectedCorridor,
+    tripKm,
+    hubToPickupKm: hubToPickupKm ?? null,
+    dropoffToHubKm: dropoffToHubKm ?? null,
     pickupDateTime: buildPickupDateTime(values.pickupDate, values.pickupTime),
     isRoundTrip: values.isRoundTrip,
+    waitingHours: values.waitingHours,
     waitingMinutes: values.waitingMinutes,
     tollsZar: values.tollsZar,
+    needsManualConfirmation: values.needsManualConfirmation,
   });
 
   return {
     isCharter,
     vehicleRate,
-    distanceKm: tripDistanceKm + approachDistanceKm,
-    tripDistanceKm,
-    approachDistanceKm,
+    distanceKm: quote.tripKm + quote.hubToPickupKm,
+    tripDistanceKm: quote.tripKm,
+    tripKm: quote.tripKm,
+    hubToPickupKm: quote.hubToPickupKm,
+    dropoffToHubKm: quote.dropoffToHubKm,
+    approachDistanceKm: quote.hubToPickupKm,
     billableHours: 0,
-    total: quote.totalRoundedZar,
-    display: formatZAR(quote.totalRoundedZar),
+    total: quote.total,
+    display: quote.needsManualConfirmation
+      ? MANUAL_CONFIRMATION_MESSAGE
+      : formatZAR(quote.total),
     explanation: formatCustomerExplanation(quote),
     breakdown: formatInternalBreakdown(quote),
     tollsIncluded: Boolean(quote.corridor),
+    pricingMode: quote.pricingMode,
+    corridor: quote.corridor,
+    billableDeadheadKm: quote.billableDeadheadKm,
+    tripCost: quote.tripCost,
+    deadheadFee: quote.deadheadFee,
+    emptyReturnFee: quote.emptyReturnFee,
+    minFareApplied: quote.minFareApplied,
+    actualVehicleKm: quote.actualVehicleKm,
+    costFloorPerKm: quote.costFloorPerKm,
+    operatingCostFloor: quote.operatingCostFloor,
+    costFloorAdjustment: quote.costFloorAdjustment,
+    costFloorApplied: quote.costFloorApplied,
+    afterHoursFee: quote.afterHoursFee,
+    holidayFee: quote.holidayFee,
+    waitingFee: quote.waitingFee,
+    returnDiscount: quote.returnDiscount,
+    needsManualConfirmation: quote.needsManualConfirmation,
+    manualConfirmationMessage: quote.manualConfirmationMessage,
+    lineItems: quote.lineItems,
+    quote,
   };
+}
+
+export function getManualConfirmationMessage(): string {
+  return MANUAL_CONFIRMATION_MESSAGE;
 }
 
 export interface BookingSummary {

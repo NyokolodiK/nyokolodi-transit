@@ -1,9 +1,43 @@
 import { ApiError } from "@/lib/api/http";
 import type { PaymentMethod } from "@/lib/payment";
+import type { PricingMode, QuoteLineItem } from "@/lib/pricing";
 
 export const NOTIFICATION_ENDPOINT = "/api/booking";
 
-export interface BookingNotification {
+/**
+ * Deterministic pricing fields persisted with a booking so later emails
+ * (confirmation, dispatch reply, confirmed) show the same breakdown as the
+ * live quote. Every field is optional for legacy records created before the
+ * hybrid pricing engine.
+ */
+export interface BookingPricingSnapshot {
+  pricingMode?: PricingMode;
+  tripKm?: number;
+  hubToPickupKm?: number;
+  dropoffToHubKm?: number;
+  billableDeadheadKm?: number;
+  tripCost?: number;
+  deadheadFee?: number;
+  emptyReturnFee?: number;
+  minFareApplied?: boolean;
+  actualVehicleKm?: number;
+  costFloorPerKm?: number;
+  operatingCostFloor?: number;
+  costFloorAdjustment?: number;
+  costFloorApplied?: boolean;
+  afterHoursFee?: number;
+  holidayFee?: number;
+  waitingFee?: number;
+  returnDiscount?: number;
+  subtotalBeforeSurcharges?: number;
+  total?: number;
+  needsManualConfirmation?: boolean;
+  lineItems?: QuoteLineItem[];
+  /** Detailed internal pricing breakdown for dispatch only. */
+  breakdown?: string;
+}
+
+export interface BookingNotification extends BookingPricingSnapshot {
   type: "booking";
   reference: string;
   service: string;
@@ -14,12 +48,10 @@ export interface BookingNotification {
   passengers: number;
   luggage: number;
   vehicle: string;
-  /** Total chargeable distance (trip + approach) for internal records. */
+  /** Total chargeable distance (trip + positioning) for internal records. */
   distanceKm?: number;
   tripDistanceKm?: number;
   approachDistanceKm?: number;
-  /** Detailed internal pricing breakdown for dispatch only. */
-  breakdown?: string;
   hours?: number;
   fare: string;
   paymentMethod?: PaymentMethod;

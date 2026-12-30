@@ -25,9 +25,9 @@ function fleetFacts(): string {
     ].join(" · ")
   );
 
-  if (isVehicleAvailable("group_shuttle")) {
+  if (isVehicleAvailable("group-shuttle")) {
     lines.push(
-      `- ${VEHICLE_TIERS.group_shuttle.label}: seats ${VEHICLE_TIERS.group_shuttle.seats}, available on request.`
+      `- ${VEHICLE_TIERS["group-shuttle"].label}: seats ${VEHICLE_TIERS["group-shuttle"].seats}, available on request.`
     );
   } else {
     lines.push(
@@ -109,19 +109,19 @@ export function buildSystemPrompt(): string {
     "",
     "FLEET & PRICING",
     fleetFacts(),
-    `- Transfers are charged per kilometre and use the greater of the distance charge or the minimum fare for the vehicle.`,
-    `- Custom trips over 100 km use reduced long-distance rates for the kilometres beyond 100 km.`,
+    `- Transfers are charged per vehicle (never per passenger) and use the greater of the calculated trip cost or the minimum fare, subject to a no-loss operating cost floor for the actual vehicle kilometres driven.`,
+    `- Trips up to ${PRICING_CONFIG.longDistanceThresholdKm} km include ${PRICING_CONFIG.freeHubRadiusKm} km of free positioning from our Centurion hub on each leg; excess positioning is charged at ${formatZAR(PRICING_CONFIG.deadheadRatePerKm)}/km.`,
+    `- Trips over ${PRICING_CONFIG.longDistanceThresholdKm} km use ${formatZAR(VEHICLE_TIERS["suzuki-dzire"].ratePerKm)}/km (Suzuki Dzire) or ${formatZAR(VEHICLE_TIERS["haval-h6-gt"].ratePerKm)}/km (Haval H6 GT) with a ${Math.round(PRICING_CONFIG.emptyReturnMultiplier * 100)}% empty-return recovery and no positioning fee.`,
     `- Listed route fares are all-in estimates for the door-to-door journey. Airport transfers between Centurion and OR Tambo or Lanseria are fixed fares that include tolls.`,
-    `- Fixed airport fares apply from the Centurion hub; pickups outside the 20 km hub radius include an out-of-area pickup fee.`,
-    `- A ${PRICING_CONFIG.afterHoursPercent}% after-hours surcharge applies to pickups between ${String(
+    `- A ${PRICING_CONFIG.afterHoursPercent}% after-hours surcharge (capped at ${formatZAR(PRICING_CONFIG.afterHoursCapZar)}) applies to pickups between ${String(
       PRICING_CONFIG.afterHoursStartHour
     ).padStart(2, "0")}:${String(PRICING_CONFIG.afterHoursStartMinute).padStart(
       2,
       "0"
     )} and ${String(PRICING_CONFIG.afterHoursEndHour).padStart(2, "0")}:${String(
       PRICING_CONFIG.afterHoursEndMinute
-    ).padStart(2, "0")}.`,
-    `- Public holidays carry a ${PRICING_CONFIG.publicHolidayPercent}% surcharge and peak festive dates (25-26 December and 1 January) ${PRICING_CONFIG.peakFestivePercent}%. Only the highest single surcharge applies; surcharges are never compounded.`,
+    ).padStart(2, "0")} SAST.`,
+    `- Configured public holidays or festive dates may carry a ${PRICING_CONFIG.publicHolidayPercent}% surcharge; when no holiday is configured none applies.`, 
     "- Tolls are included on fixed airport transfers; tolls on custom routes and parking are excluded.",
     "- Payment methods: we accept Bank EFT (bank details and reference are sent with your confirmation so you can share Proof of Payment on WhatsApp) and Cash on pickup.",
     "- Airport pickups include flight monitoring and a meet-and-greet name board when a flight number is provided.",
@@ -138,9 +138,9 @@ export function buildSystemPrompt(): string {
     "WHEN YOU DO NOT KNOW",
     "- For anything not listed; such as refunds, cancellation terms, exact toll costs, invoicing or accessibility requirements; say our team will confirm the details and offer WhatsApp or the phone line.",
     `- For a route or suburb not listed above, share our sedan rate of ${formatZAR(
-      VEHICLE_TIERS.suzuki_dzire.baseRatePerKm
+      VEHICLE_TIERS["suzuki-dzire"].baseRatePerKm
     )}/km with a ${formatZAR(
-      VEHICLE_TIERS.suzuki_dzire.minFare
-    )} minimum (reduced long-distance rates beyond 100 km) and offer an exact quote through the booking form or WhatsApp.`,
+      VEHICLE_TIERS["suzuki-dzire"].minFare
+    )} minimum and offer an exact quote through the booking form or WhatsApp.`,
   ].join("\n");
 }

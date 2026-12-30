@@ -1,5 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { BookingNotification } from "./notification";
+import type {
+  BookingNotification,
+  BookingPricingSnapshot,
+} from "./notification";
 import { normalizePaymentMethod, type PaymentMethod } from "./payment";
 
 export type BookingStatus =
@@ -22,6 +25,8 @@ export interface BookingRecord {
   luggage: number;
   vehicle: string;
   distance_km?: number;
+  /** Hybrid pricing breakdown stored as JSONB for later email templates. */
+  pricing_breakdown?: BookingPricingSnapshot;
   hours?: number;
   fare: string;
   flight_number?: string;
@@ -49,8 +54,48 @@ export function initialBookingStatus(): BookingStatus {
   return "awaiting_dispatch";
 }
 
+const PRICING_SNAPSHOT_KEYS: ReadonlyArray<keyof BookingPricingSnapshot> = [
+  "pricingMode",
+  "tripKm",
+  "hubToPickupKm",
+  "dropoffToHubKm",
+  "billableDeadheadKm",
+  "tripCost",
+  "deadheadFee",
+  "emptyReturnFee",
+  "minFareApplied",
+  "actualVehicleKm",
+  "costFloorPerKm",
+  "operatingCostFloor",
+  "costFloorAdjustment",
+  "costFloorApplied",
+  "afterHoursFee",
+  "holidayFee",
+  "waitingFee",
+  "returnDiscount",
+  "subtotalBeforeSurcharges",
+  "total",
+  "needsManualConfirmation",
+  "lineItems",
+  "breakdown",
+];
+
+function toPricingSnapshot(
+  payload: BookingNotification
+): BookingPricingSnapshot | undefined {
+  const snapshot: BookingPricingSnapshot = {};
+  for (const key of PRICING_SNAPSHOT_KEYS) {
+    if (payload[key] !== undefined) {
+      // Keys share the exact snapshot shape, so this assignment is safe.
+      (snapshot as Record<string, unknown>)[key] = payload[key];
+    }
+  }
+  return Object.keys(snapshot).length > 0 ? snapshot : undefined;
+}
+
 export function toBookingRecord(payload: BookingNotification): BookingRecord {
   const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+  const pricingBreakdown = toPricingSnapshot(payload);
   return {
     reference: payload.reference,
     status: initialBookingStatus(),
@@ -64,6 +109,7 @@ export function toBookingRecord(payload: BookingNotification): BookingRecord {
     luggage: payload.luggage,
     vehicle: payload.vehicle,
     distance_km: payload.distanceKm,
+    ...(pricingBreakdown ? { pricing_breakdown: pricingBreakdown } : {}),
     hours: payload.hours,
     fare: payload.fare,
     flight_number: payload.flightNumber,
@@ -71,6 +117,11 @@ export function toBookingRecord(payload: BookingNotification): BookingRecord {
     customer_phone: payload.phone,
     customer_email: payload.email,
   };
+}
+
+function toLegacyBookingRecord(record: BookingRecord): BookingRecord {
+  const { pricing_breakdown: _omit, ...legacy } = record;
+  return legacy;
 }
 
 function getSigningSecret(
@@ -154,8 +205,8 @@ export async function saveBooking(
   const fetchFn = options?.fetchImpl ?? fetch;
   const record = toBookingRecord(payload);
 
-  try {
-    const response = await fetchFn(`${config.url}/rest/v1/bookings`, {
+  const insertRecord = (nextRecord: BookingRecord) =>
+    fetchFn(`${config.url}/rest/v1/bookings`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -163,11 +214,37 @@ export async function saveBooking(
         Authorization: `Bearer ${config.serviceRoleKey}`,
         Prefer: "return=representation",
       },
-      body: JSON.stringify(record),
+      body: JSON.stringify(nextRecord),
     });
+
+  try {
+    let response = await insertRecord(record);
 
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
+
+      // Older Supabase projects may not have migration 005 applied yet
+      // (bookings.pricing_breakdown). Keep bookings working by retrying
+      // without the optional pricing snapshot; emails then fall back to the
+      // summary fare until the migration is applied.
+      if (
+        record.pricing_breakdown &&
+        response.status === 400 &&
+        detail.includes("pricing_breakdown")
+      ) {
+        const legacyRecord = toLegacyBookingRecord(record);
+        const retry = await insertRecord(legacyRecord);
+        if (retry.ok) {
+          const retryRows = (await retry.json()) as BookingRecord[];
+          return { ok: true, data: retryRows[0] ?? legacyRecord };
+        }
+        const retryDetail = await retry.text().catch(() => "");
+        return {
+          ok: false,
+          error: `Supabase insert failed (${retry.status}): ${retryDetail}`.trim(),
+        };
+      }
+
       return {
         ok: false,
         error: `Supabase insert failed (${response.status}): ${detail}`.trim(),

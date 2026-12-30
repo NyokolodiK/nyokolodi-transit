@@ -10,7 +10,7 @@ import Button from "@/components/ui/Button";
 import FareSummary from "@/components/booking/FareSummary";
 import Field from "@/components/ui/Field";
 import Input from "@/components/ui/Input";
-import { fetchDrivingDistance } from "@/lib/api/distance";
+import { fetchTripDistances } from "@/lib/api/distance";
 import {
   SERVICE_CATEGORIES,
   SERVICE_LABELS,
@@ -30,13 +30,14 @@ import { PAYMENT_LABELS, type PaymentMethod } from "@/lib/payment";
 import {
   AVAILABLE_VEHICLES,
   DEFAULT_VEHICLE,
+  PRICING_CONFIG,
+  VEHICLE_TIERS,
   isVehicleAvailable,
 } from "@/lib/pricing";
-import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useNotificationSubmit } from "@/hooks/useNotificationSubmit";
 
-const MINIBUS_AVAILABLE = isVehicleAvailable("group_shuttle");
+const MINIBUS_AVAILABLE = isVehicleAvailable("group-shuttle");
 const PASSENGER_OPTIONS = MINIBUS_AVAILABLE
   ? [1, 2, 3, 4, 6, 8, 12, 14]
   : [1, 2, 3, 4];
@@ -50,9 +51,9 @@ const SERVICE_SHORT_LABELS: Record<ServiceId, string> = {
 };
 
 const VEHICLE_SHORT_LABELS: Record<string, string> = {
-  suzuki_dzire: "Suzuki Dzire",
-  haval_h6_gt: "Haval H6 GT",
-  group_shuttle: "Group Shuttle",
+  "suzuki-dzire": "Suzuki Dzire",
+  "haval-h6-gt": "Haval H6 GT",
+  "group-shuttle": "Group Shuttle",
 };
 
 interface DistanceEndpoint {
@@ -144,7 +145,11 @@ export default function ChatBookingCard({
   const applyRouteFallback = useCallback((from: string, to: string) => {
     const distance = resolveKnownRouteDistance(from, to);
     if (distance) {
-      setDraft((previous) => ({ ...previous, ...distance }));
+      setDraft((previous) => ({
+        ...previous,
+        ...distance,
+        needsManualConfirmation: false,
+      }));
       setErrors((previous) => ({ ...previous, distanceKm: undefined }));
       setDistanceStatus("route");
       setDistanceNote("Distance estimated from our published route.");
@@ -171,46 +176,34 @@ export default function ChatBookingCard({
       setDistanceNote("");
 
       try {
-        const fetchDistance = (
-          routeOrigin: DistanceEndpoint,
-          routeDestination: DistanceEndpoint
-        ) => {
-          const routeFrom = routeOrigin.address.trim();
-          const routeTo = routeDestination.address.trim();
-          return queryClient.fetchQuery({
-            queryKey: [
-              "distance",
-              routeOrigin.placeId ?? routeFrom,
-              routeDestination.placeId ?? routeTo,
-            ],
-            queryFn: ({ signal }) =>
-              fetchDrivingDistance(
-                {
-                  origin: routeFrom,
-                  destination: routeTo,
-                  originPlaceId: routeOrigin.placeId,
-                  destinationPlaceId: routeDestination.placeId,
-                },
-                signal
-              ),
-            staleTime: 5 * 60_000,
-            retry: false,
-          });
-        };
-
-        const [deadheadDistanceKm, tripDistanceKm] = await Promise.all([
-          fetchDistance({ address: SITE.address }, origin),
-          fetchDistance(origin, destination),
-        ]);
+        const result = await queryClient.fetchQuery({
+          queryKey: [
+            "trip-distances",
+            origin.placeId ?? from,
+            destination.placeId ?? to,
+          ],
+          queryFn: ({ signal }) =>
+            fetchTripDistances(
+              {
+                origin: from,
+                destination: to,
+                originPlaceId: origin.placeId,
+                destinationPlaceId: destination.placeId,
+              },
+              signal
+            ),
+          staleTime: 5 * 60_000,
+          retry: false,
+        });
 
         if (lookupId !== lookupIdRef.current) return;
 
-        if (deadheadDistanceKm === null || tripDistanceKm === null) {
+        if (result === null) {
           applyRouteFallback(from, to);
           return;
         }
 
-        if (tripDistanceKm < 1) {
+        if (result.tripKm < 1) {
           setDistanceStatus("error");
           setDistanceNote(
             "Pickup and drop-off look like the same place. Please check your addresses."
@@ -220,12 +213,24 @@ export default function ChatBookingCard({
 
         setDraft((previous) => ({
           ...previous,
-          deadheadDistanceKm: String(deadheadDistanceKm),
-          distanceKm: String(tripDistanceKm),
+          hubToPickupKm:
+            result.hubToPickupKm !== undefined
+              ? String(result.hubToPickupKm)
+              : "",
+          dropoffToHubKm:
+            result.dropoffToHubKm !== undefined
+              ? String(result.dropoffToHubKm)
+              : "",
+          distanceKm: String(result.tripKm),
+          needsManualConfirmation: result.needsManualConfirmation,
         }));
         setErrors((previous) => ({ ...previous, distanceKm: undefined }));
         setDistanceStatus("auto");
-        setDistanceNote("Calculated from your addresses.");
+        setDistanceNote(
+          result.needsManualConfirmation
+            ? "Trip distance calculated; hub positioning requires manual confirmation."
+            : "Calculated from your addresses."
+        );
       } catch {
         if (lookupId !== lookupIdRef.current) return;
         applyRouteFallback(from, to);
@@ -256,7 +261,9 @@ export default function ChatBookingCard({
       ...previous,
       [kind]: value,
       distanceKm: "",
-      deadheadDistanceKm: "0",
+      hubToPickupKm: "",
+      dropoffToHubKm: "",
+      needsManualConfirmation: undefined,
     }));
     setErrors((previous) => {
       if (!previous[kind] && !previous.distanceKm) return previous;
@@ -330,14 +337,24 @@ export default function ChatBookingCard({
   const handlePassengersChange = (value: string) => {
     update("passengers", value);
     if (Number(value) > 4) {
-      const group = AVAILABLE_VEHICLES.find((v) => v.id === "group_shuttle");
-      if (group) update("vehicle", "group_shuttle");
-    } else if (draft.vehicle === "group_shuttle") {
+      const group = AVAILABLE_VEHICLES.find((v) => v.id === "group-shuttle");
+      if (group) update("vehicle", "group-shuttle");
+    } else if (draft.vehicle === "group-shuttle") {
       update("vehicle", DEFAULT_VEHICLE);
     }
   };
 
   const fare = resolveChatBookingFare(draft);
+  const dzireFare =
+    draft.vehicle === "haval-h6-gt" &&
+    Number(draft.passengers) <= PRICING_CONFIG.alternateDzireMaxPassengers &&
+    Number(draft.luggage) <= PRICING_CONFIG.alternateDzireMaxBags
+      ? resolveChatBookingFare({ ...draft, vehicle: "suzuki-dzire" })
+      : null;
+  const alternateDzire =
+    fare && dzireFare && dzireFare.total < fare.total
+      ? { label: "Suzuki Dzire", display: dzireFare.display }
+      : null;
   const showDistanceInput =
     draft.service !== "hourly" &&
     distanceStatus !== "auto" &&
@@ -480,8 +497,12 @@ export default function ChatBookingCard({
           <Field
             label="Charter duration (hours)"
             error={errors.charterHours}
-            hint={`${fare?.vehicleRate.charterPerHour ?? 400} ZAR/hour · ${
-              fare?.vehicleRate.charterMinimumHours ?? 2
+            hint={`${
+              fare?.vehicleRate.charterPerHour ??
+              VEHICLE_TIERS[DEFAULT_VEHICLE].charterPerHour
+            } ZAR/hour · ${
+              fare?.vehicleRate.charterMinimumHours ??
+              VEHICLE_TIERS[DEFAULT_VEHICLE].charterMinimumHours
             }-hour minimum`}
           >
             <Input
@@ -630,6 +651,11 @@ export default function ChatBookingCard({
             display={fare.display}
             explanation={fare.explanation}
             tollsIncluded={fare.tollsIncluded}
+            pricingMode={fare.isCharter ? undefined : fare.pricingMode}
+            lineItems={fare.lineItems}
+            needsManualConfirmation={fare.needsManualConfirmation}
+            manualConfirmationMessage={fare.manualConfirmationMessage}
+            alternateVehicle={alternateDzire}
           />
         ) : (
           <div className="rounded-2xl border border-dashed border-emerald-100 bg-[#FAFDFB] px-3 py-2.5 text-[11px] text-gray-500">

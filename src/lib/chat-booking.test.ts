@@ -47,7 +47,7 @@ test("draftFromDirective maps AI directive fields to an editable draft", () => {
   assert.equal(draft.dropoff, "Durban");
   assert.equal(draft.passengers, "2");
   assert.equal(draft.luggage, "2");
-  assert.equal(draft.vehicle, "suzuki_dzire");
+  assert.equal(draft.vehicle, "suzuki-dzire");
   assert.equal(draft.paymentMethod, "cash");
   assert.equal(draft.name, "Sipho Ndlovu");
   assert.equal(draft.flightNumber, "FA 102");
@@ -58,18 +58,18 @@ test("draftFromPrefill seeds route and fleet deep links safely", () => {
     service: "intercity",
     pickup: "Centurion",
     dropoff: "OR Tambo Airport (JNB)",
-    vehicle: "haval_h6_gt",
+    vehicle: "haval-h6-gt",
   });
 
   assert.equal(draft.service, "intercity");
   assert.equal(draft.pickup, "Centurion");
   assert.equal(draft.dropoff, "OR Tambo Airport (JNB)");
-  assert.equal(draft.vehicle, "haval_h6_gt");
+  assert.equal(draft.vehicle, "haval-h6-gt");
   assert.equal(draft.pickupTime, "09:00");
   assert.equal(draft.paymentMethod, "eft");
 
-  const unavailable = draftFromPrefill({ vehicle: "group_shuttle" });
-  assert.equal(unavailable.vehicle, "suzuki_dzire");
+  const unavailable = draftFromPrefill({ vehicle: "group-shuttle" });
+  assert.equal(unavailable.vehicle, "suzuki-dzire");
 });
 
 test("resolveKnownRouteDistance falls back to published route distances only", () => {
@@ -82,7 +82,8 @@ test("resolveKnownRouteDistance falls back to published route distances only", (
   );
   assert.deepEqual(resolved, {
     distanceKm: String(expected?.distanceKm),
-    deadheadDistanceKm: String(expected?.deadheadDistanceKm),
+    hubToPickupKm: String(expected?.hubToPickupKm),
+    dropoffToHubKm: String(expected?.dropoffToHubKm),
   });
 
   assert.equal(
@@ -128,38 +129,49 @@ test("resolveChatBookingFare applies long-distance, after-hours and round-trip p
     pickupDate: "2025-03-03",
     pickupTime: "12:00",
     distanceKm: "399",
+    hubToPickupKm: "0",
+    dropoffToHubKm: "0",
   });
 
-  assert.equal(resolveChatBookingFare(base)?.total, 4000);
+  const baseFare = resolveChatBookingFare(base);
+  assert.equal(baseFare?.total, 7480);
+  assert.equal(baseFare?.pricingMode, "distance");
+  assert.equal(baseFare?.emptyReturnFee, 2493.75);
+  assert.equal(baseFare?.deadheadFee, 0);
 
-  const h6 = resolveChatBookingFare({ ...base, vehicle: "haval_h6_gt" });
-  assert.equal(h6?.total, 4990);
+  const h6 = resolveChatBookingFare({ ...base, vehicle: "haval-h6-gt" });
+  assert.equal(h6?.total, 9280);
 
   const afterHours = resolveChatBookingFare({ ...base, pickupTime: "23:00" });
-  assert.ok((afterHours?.total ?? 0) > 4000);
+  assert.ok((afterHours?.total ?? 0) > 7480);
+  assert.equal(afterHours?.afterHoursFee, 120);
   assert.match(afterHours?.explanation ?? "", /after-hours/);
 
-  const roundTrip = resolveChatBookingFare({
-    ...createChatBookingDraft({
+  const roundTrip = resolveChatBookingFare(
+    createChatBookingDraft({
       service: "intercity",
       pickup: "Centurion",
       dropoff: "Sandton",
       pickupDate: "2025-03-03",
       pickupTime: "12:00",
       distanceKm: "45",
+      hubToPickupKm: "20",
+      dropoffToHubKm: "20",
       isRoundTrip: true,
-    }),
-  });
-  const oneWay = resolveChatBookingFare({
-    ...createChatBookingDraft({
+    })
+  );
+  const oneWay = resolveChatBookingFare(
+    createChatBookingDraft({
       service: "intercity",
       pickup: "Centurion",
       dropoff: "Sandton",
       pickupDate: "2025-03-03",
       pickupTime: "12:00",
       distanceKm: "45",
-    }),
-  });
+      hubToPickupKm: "20",
+      dropoffToHubKm: "20",
+    })
+  );
   assert.ok((roundTrip?.total ?? 0) > (oneWay?.total ?? 0));
   assert.match(roundTrip?.explanation ?? "", /return trip/);
 });
@@ -176,6 +188,8 @@ test("resolveChatBookingFare returns null until distance or charter hours are se
 test("buildChatBookingPayload mirrors the booking form payload", () => {
   const draft = draftFromDirective(BOOKING_DIRECTIVE);
   draft.distanceKm = "399";
+  draft.hubToPickupKm = "0";
+  draft.dropoffToHubKm = "0";
   const fare = resolveChatBookingFare(draft);
   assert.ok(fare);
 
@@ -184,8 +198,14 @@ test("buildChatBookingPayload mirrors the booking form payload", () => {
   assert.equal(payload.type, "booking");
   assert.equal(payload.reference, "NYO-123456");
   assert.equal(payload.service, "Intercity Transfer");
-  assert.equal(payload.fare, "R 4 000");
+  assert.equal(payload.fare, "R 7 480");
   assert.equal(payload.flightNumber, undefined);
   assert.equal(payload.tripDistanceKm, 399);
+  assert.equal(payload.pricingMode, "distance");
+  assert.equal(payload.tripKm, 399);
+  assert.equal(payload.deadheadFee, 0);
+  assert.equal(payload.emptyReturnFee, 2493.75);
+  assert.equal(payload.total, 7480);
+  assert.ok(payload.lineItems && payload.lineItems.length > 0);
   assert.equal(payload.paymentMethod, "cash");
 });

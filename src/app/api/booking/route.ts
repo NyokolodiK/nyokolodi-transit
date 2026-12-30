@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { processNotification } from "@/lib/booking-intake";
 import type { NotificationPayload } from "@/lib/notification";
 import { normalizePaymentMethod } from "@/lib/payment";
+import type { PricingMode, QuoteLineItem } from "@/lib/pricing";
 import { notifyCustomerOnWhatsApp } from "@/lib/whatsapp-notify";
 
 type RawPayload = Record<string, unknown>;
@@ -22,6 +23,38 @@ function asOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function asOptionalBoolean(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+}
+
+function asPricingMode(value: unknown): PricingMode | undefined {
+  return value === "corridor" || value === "distance" ? value : undefined;
+}
+
+function asLineItems(value: unknown): QuoteLineItem[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value
+    .map((item): QuoteLineItem | null => {
+      if (!item || typeof item !== "object") return null;
+      const rawItem = item as Record<string, unknown>;
+      const label = asString(rawItem.label);
+      const display = asString(rawItem.display);
+      const amount = asOptionalNumber(rawItem.amount);
+      if (!label || !display || amount === undefined) return null;
+      return {
+        key: asString(rawItem.key) as QuoteLineItem["key"],
+        label,
+        amount,
+        display,
+      };
+    })
+    .filter((item): item is QuoteLineItem => Boolean(item));
+  return items.length > 0 ? items : undefined;
+}
+
 function buildPayload(type: string, raw: RawPayload): NotificationPayload {
   if (type === "booking") {
     return {
@@ -38,6 +71,28 @@ function buildPayload(type: string, raw: RawPayload): NotificationPayload {
       distanceKm: asOptionalNumber(raw.distanceKm),
       tripDistanceKm: asOptionalNumber(raw.tripDistanceKm),
       approachDistanceKm: asOptionalNumber(raw.approachDistanceKm),
+      pricingMode: asPricingMode(raw.pricingMode),
+      tripKm: asOptionalNumber(raw.tripKm),
+      hubToPickupKm: asOptionalNumber(raw.hubToPickupKm),
+      dropoffToHubKm: asOptionalNumber(raw.dropoffToHubKm),
+      billableDeadheadKm: asOptionalNumber(raw.billableDeadheadKm),
+      tripCost: asOptionalNumber(raw.tripCost),
+      deadheadFee: asOptionalNumber(raw.deadheadFee),
+      emptyReturnFee: asOptionalNumber(raw.emptyReturnFee),
+      minFareApplied: asOptionalBoolean(raw.minFareApplied),
+      actualVehicleKm: asOptionalNumber(raw.actualVehicleKm),
+      costFloorPerKm: asOptionalNumber(raw.costFloorPerKm),
+      operatingCostFloor: asOptionalNumber(raw.operatingCostFloor),
+      costFloorAdjustment: asOptionalNumber(raw.costFloorAdjustment),
+      costFloorApplied: asOptionalBoolean(raw.costFloorApplied),
+      afterHoursFee: asOptionalNumber(raw.afterHoursFee),
+      holidayFee: asOptionalNumber(raw.holidayFee),
+      waitingFee: asOptionalNumber(raw.waitingFee),
+      returnDiscount: asOptionalNumber(raw.returnDiscount),
+      subtotalBeforeSurcharges: asOptionalNumber(raw.subtotalBeforeSurcharges),
+      total: asOptionalNumber(raw.total),
+      needsManualConfirmation: asOptionalBoolean(raw.needsManualConfirmation),
+      lineItems: asLineItems(raw.lineItems),
       breakdown: asString(raw.breakdown) || undefined,
       hours: asOptionalNumber(raw.hours),
       fare: asString(raw.fare),

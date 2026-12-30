@@ -35,7 +35,7 @@ test("estimateDirectiveFare prices a known airport corridor route", () => {
   assert.match(estimate?.explanation ?? "", /tolls included/);
 });
 
-test("estimateDirectiveFare includes inbound out-of-zone pickup cost without exposing it in the explanation", () => {
+test("estimateDirectiveFare applies the fixed corridor fare in both directions", () => {
   const route = findRouteForTrip("OR Tambo", "Centurion");
   const estimate = estimateDirectiveFare({
     kind: "booking",
@@ -47,7 +47,9 @@ test("estimateDirectiveFare includes inbound out-of-zone pickup cost without exp
 
   assert.ok(route && estimate);
   assert.equal(estimate?.distanceKm, route?.chargeableDistanceKm);
-  assert.equal(estimate?.total, 730);
+  assert.equal(estimate?.pricingMode, "corridor");
+  assert.equal(estimate?.deadheadFee, 0);
+  assert.equal(estimate?.total, 590);
   assert.equal(estimate?.explanation, "Fixed airport fare · tolls included");
   assert.doesNotMatch(
     estimate?.explanation ?? "",
@@ -106,14 +108,14 @@ test("estimateDirectiveFare ignores quote directives", () => {
 });
 
 test("normalizeVehicleId maps fleet names to their vehicle tier IDs", () => {
-  assert.equal(normalizeVehicleId("Group Shuttle (Minibus)"), "group_shuttle");
-  assert.equal(normalizeVehicleId("Haval H6 GT"), "haval_h6_gt");
-  assert.equal(normalizeVehicleId("Suzuki Dzire"), "suzuki_dzire");
-  assert.equal(normalizeVehicleId("sedan"), "suzuki_dzire");
-  assert.equal(normalizeVehicleId(undefined), "suzuki_dzire");
+  assert.equal(normalizeVehicleId("Group Shuttle (Minibus)"), "group-shuttle");
+  assert.equal(normalizeVehicleId("Haval H6 GT"), "haval-h6-gt");
+  assert.equal(normalizeVehicleId("Suzuki Dzire"), "suzuki-dzire");
+  assert.equal(normalizeVehicleId("sedan"), "suzuki-dzire");
+  assert.equal(normalizeVehicleId(undefined), "suzuki-dzire");
 });
 
-test("estimateDirectiveFare applies long-distance H6 GT rates beyond 100 km", () => {
+test("estimateDirectiveFare applies long-distance H6 GT rates and empty-return recovery beyond 100 km", () => {
   const estimate = estimateDirectiveFare({
     kind: "booking",
     service: "Intercity Transfer",
@@ -124,7 +126,11 @@ test("estimateDirectiveFare applies long-distance H6 GT rates beyond 100 km", ()
   });
 
   assert.ok(estimate);
-  assert.equal(estimate?.total, 2250);
+  assert.equal(estimate?.tripKm, 161);
+  assert.equal(estimate?.tripCost, 2495.5);
+  assert.equal(estimate?.deadheadFee, 0);
+  assert.equal(estimate?.emptyReturnFee, 1247.75);
+  assert.equal(estimate?.total, 3740);
   assert.equal(estimate?.explanation, "161 km trip");
   assert.doesNotMatch(estimate?.explanation ?? "", /intercity fee|empty return/i);
 });

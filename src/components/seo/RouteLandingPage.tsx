@@ -27,7 +27,13 @@ import BookingModal from "@/components/booking/BookingModal";
 import { SITE } from "@/lib/site";
 import { routeWhatsAppLink } from "@/lib/messages";
 import { openChatBooking } from "@/lib/chat-events";
-import { isVehicleAvailable, type VehicleTierId } from "@/lib/pricing";
+import {
+  PRICING_CONFIG,
+  PER_VEHICLE_RATES_NOTE,
+  formatZAR,
+  isVehicleAvailable,
+  type VehicleTierId,
+} from "@/lib/pricing";
 import type { RouteContent } from "@/lib/route-content";
 import {
   Breadcrumb,
@@ -61,15 +67,15 @@ export default function RouteLandingPage({
 }: RouteLandingPageProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingVehicle, setBookingVehicle] =
-    useState<VehicleTierId>("suzuki_dzire");
+    useState<VehicleTierId>("suzuki-dzire");
   const { origin, destination, distanceKm, travelMinutes } = route;
-  const showH6Gt = isVehicleAvailable("haval_h6_gt");
-  const showMinibus = isVehicleAvailable("group_shuttle");
-  const openBooking = (vehicle: VehicleTierId = "suzuki_dzire") => {
+  const showH6Gt = isVehicleAvailable("haval-h6-gt");
+  const showMinibus = isVehicleAvailable("group-shuttle");
+  const openBooking = (vehicle: VehicleTierId = "suzuki-dzire") => {
     setBookingVehicle(vehicle);
     setBookingOpen(true);
   };
-  const openChat = (vehicle: VehicleTierId = "suzuki_dzire") => {
+  const openChat = (vehicle: VehicleTierId = "suzuki-dzire") => {
     openChatBooking({
       service: route.isAirport ? "airport" : "intercity",
       pickup: origin.name,
@@ -255,8 +261,8 @@ export default function RouteLandingPage({
             capacity="1 - 4 passengers"
             price={route.sedan.display}
             highlight={false}
-            onBook={() => openBooking("suzuki_dzire")}
-            onChat={() => openChat("suzuki_dzire")}
+            onBook={() => openBooking("suzuki-dzire")}
+            onChat={() => openChat("suzuki-dzire")}
           />
           {showH6Gt && (
             <FareCard
@@ -265,8 +271,8 @@ export default function RouteLandingPage({
               price={route.h6gt.display}
               highlight
               badgeLabel="Luxury"
-              onBook={() => openBooking("haval_h6_gt")}
-              onChat={() => openChat("haval_h6_gt")}
+              onBook={() => openBooking("haval-h6-gt")}
+              onChat={() => openChat("haval-h6-gt")}
             />
           )}
           {showMinibus && (
@@ -275,8 +281,8 @@ export default function RouteLandingPage({
               capacity="5 - 14 passengers"
               price={route.minibus.display}
               highlight
-              onBook={() => openBooking("group_shuttle")}
-              onChat={() => openChat("group_shuttle")}
+              onBook={() => openBooking("group-shuttle")}
+              onChat={() => openChat("group-shuttle")}
             />
           )}
         </div>
@@ -285,9 +291,15 @@ export default function RouteLandingPage({
           {route.corridor
             ? "Fixed Centurion airport fares include tolls; parking is excluded."
             : "Tolls and parking are excluded."}{" "}
-          After-hours pickups (20:00 - 05:30) carry a 15% surcharge, public
-          holidays 25% and peak festive dates 35% — only the highest single
-          surcharge applies, shown before you confirm.
+          After-hours pickups (
+          {String(PRICING_CONFIG.afterHoursStartHour).padStart(2, "0")}:
+          {String(PRICING_CONFIG.afterHoursStartMinute).padStart(2, "0")} -{" "}
+          {String(PRICING_CONFIG.afterHoursEndHour).padStart(2, "0")}:
+          {String(PRICING_CONFIG.afterHoursEndMinute).padStart(2, "0")}) carry a{" "}
+          {PRICING_CONFIG.afterHoursPercent}% surcharge capped at{" "}
+          {formatZAR(PRICING_CONFIG.afterHoursCapZar)}; configured public
+          holidays add {PRICING_CONFIG.publicHolidayPercent}%.{" "}
+          {PER_VEHICLE_RATES_NOTE}
         </p>
       </section>
 
