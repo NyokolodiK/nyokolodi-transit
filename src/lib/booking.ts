@@ -111,6 +111,11 @@ export interface FareResult {
   deadheadFee: number;
   emptyReturnFee: number;
   minFareApplied: boolean;
+  actualVehicleKm: number;
+  costFloorPerKm: number;
+  operatingCostFloor: number;
+  costFloorAdjustment: number;
+  costFloorApplied: boolean;
   afterHoursFee: number;
   holidayFee: number;
   waitingFee: number;
@@ -174,6 +179,11 @@ export function resolveFare(values: FareValues): FareResult {
       deadheadFee: 0,
       emptyReturnFee: 0,
       minFareApplied: charterFare.minimumApplied,
+      actualVehicleKm: 0,
+      costFloorPerKm: vehicleRate.operatingCostFloorPerKm,
+      operatingCostFloor: 0,
+      costFloorAdjustment: 0,
+      costFloorApplied: false,
       afterHoursFee: 0,
       holidayFee: 0,
       waitingFee: 0,
@@ -241,6 +251,11 @@ export function resolveFare(values: FareValues): FareResult {
     deadheadFee: quote.deadheadFee,
     emptyReturnFee: quote.emptyReturnFee,
     minFareApplied: quote.minFareApplied,
+    actualVehicleKm: quote.actualVehicleKm,
+    costFloorPerKm: quote.costFloorPerKm,
+    operatingCostFloor: quote.operatingCostFloor,
+    costFloorAdjustment: quote.costFloorAdjustment,
+    costFloorApplied: quote.costFloorApplied,
     afterHoursFee: quote.afterHoursFee,
     holidayFee: quote.holidayFee,
     waitingFee: quote.waitingFee,

@@ -60,6 +60,7 @@ export interface QuoteLineItem {
     | "base"
     | "positioning"
     | "minimum"
+    | "cost-floor"
     | "empty-return"
     | "return-discount"
     | "after-hours"
@@ -98,6 +99,15 @@ export interface QuoteBreakdown {
   minFareApplied: boolean;
   /** Backwards-compatible alias for minFareApplied. */
   minimumApplied: boolean;
+  /** Actual vehicle kilometres driven, including free hub legs and empty return. */
+  actualVehicleKm: number;
+  /** Configured no-loss cost floor per vehicle-km in ZAR. */
+  costFloorPerKm: number;
+  /** Minimum revenue floor (rounded up to R10) for actual vehicle movement. */
+  operatingCostFloor: number;
+  /** Additional amount added to keep the fare above the operating cost floor. */
+  costFloorAdjustment: number;
+  costFloorApplied: boolean;
   subtotalBeforeSurcharges: number;
   /** Same as subtotalBeforeSurcharges, after return discount. */
   subtotal: number;
@@ -152,6 +162,7 @@ function buildLineItems(params: {
   tripCost: number;
   deadheadFee: number;
   minimumFareAdjustment: number;
+  costFloorAdjustment: number;
   emptyReturnFee: number;
   returnDiscount: number;
   afterHoursFee: number;
@@ -165,6 +176,7 @@ function buildLineItems(params: {
     tripCost,
     deadheadFee,
     minimumFareAdjustment,
+    costFloorAdjustment,
     emptyReturnFee,
     returnDiscount,
     afterHoursFee,
@@ -241,6 +253,14 @@ function buildLineItems(params: {
       display: formatZAR(tolls),
     });
   }
+  if (costFloorAdjustment > 0) {
+    items.push({
+      key: "cost-floor",
+      label: "Minimum Cost Recovery",
+      amount: costFloorAdjustment,
+      display: formatZAR(costFloorAdjustment),
+    });
+  }
 
   items.push({
     key: "total",
@@ -303,6 +323,11 @@ function formatBreakdownMessage(params: {
   }
   if (quote.tolls > 0) {
     lines.push(`Tolls: ${formatZAR(quote.tolls)}`);
+  }
+  if (quote.costFloorAdjustment > 0) {
+    lines.push(
+      `Minimum Cost Recovery: ${formatZAR(quote.costFloorAdjustment)}`
+    );
   }
 
   lines.push(
@@ -492,10 +517,38 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
 
   // Tolls are included in fixed corridor rates and passed through otherwise.
   const tolls = corridor ? 0 : roundMoney(nonNegative(input.tollsZar));
-  const rawTotal =
-    discountedSubtotal + afterHoursFee + holidayFee + waitingFee + tolls;
-
   const step = PRICING_CONFIG.roundingStepZar;
+
+  // No-loss guardrail: never quote a distance trip below the configured
+  // operating cost floor for the actual vehicle kilometres driven.
+  //
+  // One-way route: hub -> pickup -> drop-off -> hub. The final leg is the
+  // drop-off-to-hub distance (already the empty return on long-distance
+  // trips, so it must not be added a second time). Round trip: hub -> pickup
+  // -> drop-off -> pickup -> hub. Both legs include the free hub allowance
+  // because fuel, tyres, maintenance and driver time are still incurred.
+  //
+  // Fixed corridor rates are a commercial flat rate and deliberately ignore
+  // arbitrary hub legs, so the floor only applies to distance pricing.
+  const actualVehicleKm =
+    isRoundTrip
+      ? hubToPickupKm * 2 + tripKm * 2
+      : hubToPickupKm + tripKm + dropoffToHubKm;
+  const rawOperatingCostFloor =
+    pricingMode === "distance"
+      ? roundMoney(actualVehicleKm * tier.operatingCostFloorPerKm)
+      : 0;
+  const operatingCostFloor =
+    rawOperatingCostFloor > 0
+      ? Math.ceil(rawOperatingCostFloor / step) * step
+      : 0;
+  const preFloorTotal =
+    discountedSubtotal + afterHoursFee + holidayFee + waitingFee + tolls;
+  const costFloorAdjustment = Math.max(
+    0,
+    roundMoney(operatingCostFloor - preFloorTotal)
+  );
+  const rawTotal = preFloorTotal + costFloorAdjustment;
   const total = Math.max(0, Math.round(rawTotal / step) * step);
   const roundingAdjustment = roundMoney(total - rawTotal);
 
@@ -513,6 +566,7 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
     tripCost,
     deadheadFee,
     minimumFareAdjustment,
+    costFloorAdjustment,
     emptyReturnFee,
     returnDiscount,
     afterHoursFee,
@@ -545,6 +599,11 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
     emptyReturnFee,
     minFareApplied,
     minimumApplied: minFareApplied,
+    actualVehicleKm,
+    costFloorPerKm: tier.operatingCostFloorPerKm,
+    operatingCostFloor,
+    costFloorAdjustment,
+    costFloorApplied: costFloorAdjustment > 0,
     subtotalBeforeSurcharges,
     subtotal: discountedSubtotal,
     afterHoursFee,
@@ -668,6 +727,14 @@ export function formatInternalBreakdown(quote: QuoteBreakdown): string {
   if (quote.minFareApplied) {
     lines.push(
       `Minimum fare applied: ${formatZAR(VEHICLE_TIERS[quote.vehicle].minFare)}`
+    );
+  }
+  lines.push(`Actual vehicle distance: ${quote.actualVehicleKm} km`);
+  if (quote.costFloorApplied) {
+    lines.push(
+      `Operating cost floor: ${formatZAR(quote.operatingCostFloor)} (${formatZAR(
+        quote.costFloorPerKm
+      )}/km); adjustment: ${formatZAR(quote.costFloorAdjustment)}`
     );
   }
   if (quote.returnDiscount > 0) {

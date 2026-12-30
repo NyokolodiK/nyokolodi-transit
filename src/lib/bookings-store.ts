@@ -64,6 +64,7 @@ const PRICING_SNAPSHOT_KEYS: ReadonlyArray<keyof BookingPricingSnapshot> = [
   "deadheadFee",
   "emptyReturnFee",
   "minFareApplied",
+  "costFloorAdjustment",
   "afterHoursFee",
   "holidayFee",
   "waitingFee",

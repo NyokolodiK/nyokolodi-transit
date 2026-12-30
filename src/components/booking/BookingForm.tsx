@@ -361,6 +361,9 @@ export default function BookingForm({
       deadheadFee: fare.isCharter ? undefined : fare.deadheadFee,
       emptyReturnFee: fare.isCharter ? undefined : fare.emptyReturnFee,
       minFareApplied: fare.isCharter ? undefined : fare.minFareApplied,
+      costFloorAdjustment: fare.isCharter
+        ? undefined
+        : fare.costFloorAdjustment,
       afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
       holidayFee: fare.isCharter ? undefined : fare.holidayFee,
       waitingFee: fare.isCharter ? undefined : fare.waitingFee,

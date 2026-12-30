@@ -53,6 +53,7 @@ export function directiveToPayload(
     deadheadFee: estimate?.deadheadFee,
     emptyReturnFee: estimate?.emptyReturnFee,
     minFareApplied: estimate?.minFareApplied,
+    costFloorAdjustment: estimate?.costFloorAdjustment,
     afterHoursFee: estimate?.afterHoursFee,
     holidayFee: estimate?.holidayFee,
     waitingFee: estimate?.waitingFee,

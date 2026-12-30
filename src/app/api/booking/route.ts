@@ -80,6 +80,7 @@ function buildPayload(type: string, raw: RawPayload): NotificationPayload {
       deadheadFee: asOptionalNumber(raw.deadheadFee),
       emptyReturnFee: asOptionalNumber(raw.emptyReturnFee),
       minFareApplied: asOptionalBoolean(raw.minFareApplied),
+      costFloorAdjustment: asOptionalNumber(raw.costFloorAdjustment),
       afterHoursFee: asOptionalNumber(raw.afterHoursFee),
       holidayFee: asOptionalNumber(raw.holidayFee),
       waitingFee: asOptionalNumber(raw.waitingFee),

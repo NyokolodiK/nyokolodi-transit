@@ -21,6 +21,7 @@ export function BookingPricingBreakdown({
     tripCost: data.tripCost,
     deadheadFee: data.deadheadFee,
     emptyReturnFee: data.emptyReturnFee,
+    costFloorAdjustment: data.costFloorAdjustment,
     returnDiscount: data.returnDiscount,
     afterHoursFee: data.afterHoursFee,
     holidayFee: data.holidayFee,

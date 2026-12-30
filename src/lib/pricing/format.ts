@@ -28,6 +28,7 @@ export interface BookingPricingDisplayInput {
   holidaySurcharge?: number;
   waitingFee?: number;
   tolls?: number;
+  costFloorAdjustment?: number;
   total?: number;
   fare?: string;
   needsManualConfirmation?: boolean;
@@ -113,6 +114,13 @@ export function getBookingPricingDisplayItems(
     items.push({
       label: "Tolls",
       value: formatZAR(tolls),
+    });
+  }
+  const costFloorAdjustment = input.costFloorAdjustment ?? 0;
+  if (costFloorAdjustment > 0) {
+    items.push({
+      label: "Minimum Cost Recovery",
+      value: formatZAR(costFloorAdjustment),
     });
   }
 

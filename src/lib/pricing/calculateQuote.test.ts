@@ -49,6 +49,11 @@ test("pricing config centralises vehicle rates, hub settings and rules", () => {
   assert.equal(PRICING_CONFIG.holidayDates.length, 0);
   assert.equal(PRICING_CONFIG.peakFestiveMonthDays.length, 0);
 
+  // Conservative no-loss floors per actual vehicle kilometre.
+  assert.equal(VEHICLE_TIERS["suzuki-dzire"].operatingCostFloorPerKm, 5);
+  assert.equal(VEHICLE_TIERS["haval-h6-gt"].operatingCostFloorPerKm, 7.5);
+  assert.equal(VEHICLE_TIERS["group-shuttle"].operatingCostFloorPerKm, 8.5);
+
   assert.deepEqual(getDispatchHub({}), {
     address: "Centurion, Gauteng, South Africa",
   });
@@ -317,6 +322,87 @@ test("required scenario 8: missing hub positioning leg requires manual confirmat
   });
   assert.equal(corridor.needsManualConfirmation, false);
   assert.equal(corridor.total, 590);
+});
+
+test("operating cost floor protects thin distance quotes without changing required scenarios", () => {
+  // Same Pinehaven -> Lanseria trip as required scenario 2, but in daytime:
+  // the pre-floor subtotal (R437.50) is below 96 actual km x R5 = R480.
+  const dzireDay = calculateQuote({
+    vehicle: "suzuki-dzire",
+    tripKm: 21,
+    hubToPickupKm: 40,
+    dropoffToHubKm: 35,
+    pickupDateTime: DAYTIME,
+  });
+  assert.equal(dzireDay.tripCost, 262.5);
+  assert.equal(dzireDay.deadheadFee, 175);
+  assert.equal(dzireDay.subtotalBeforeSurcharges, 437.5);
+  assert.equal(dzireDay.actualVehicleKm, 96);
+  assert.equal(dzireDay.costFloorPerKm, 5);
+  assert.equal(dzireDay.operatingCostFloor, 480);
+  assert.equal(dzireDay.costFloorAdjustment, 42.5);
+  assert.equal(dzireDay.costFloorApplied, true);
+  assert.equal(dzireDay.rawTotal, 480);
+  assert.equal(dzireDay.total, 480);
+  assert.ok(
+    dzireDay.lineItems.some(
+      (item) =>
+        item.key === "cost-floor" &&
+        item.label === "Minimum Cost Recovery" &&
+        item.amount === 42.5
+    )
+  );
+  assert.match(
+    dzireDay.formattedWhatsAppConfirmation,
+    /Minimum Cost Recovery: R 42\.50/
+  );
+  const internal = formatInternalBreakdown(dzireDay);
+  assert.match(internal, /Actual vehicle distance: 96 km/);
+  assert.match(internal, /Operating cost floor: R 480/);
+
+  const havalDay = calculateQuote({
+    vehicle: "haval-h6-gt",
+    tripKm: 21,
+    hubToPickupKm: 40,
+    dropoffToHubKm: 35,
+    pickupDateTime: DAYTIME,
+  });
+  assert.equal(havalDay.subtotalBeforeSurcharges, 650);
+  assert.equal(havalDay.actualVehicleKm, 96);
+  assert.equal(havalDay.costFloorPerKm, 7.5);
+  assert.equal(havalDay.operatingCostFloor, 720);
+  assert.equal(havalDay.costFloorAdjustment, 70);
+  assert.equal(havalDay.rawTotal, 720);
+  assert.equal(havalDay.total, 720);
+});
+
+test("long-distance operating floor counts each driven kilometre once", () => {
+  const sunCity = calculateQuote({
+    vehicle: "haval-h6-gt",
+    tripKm: 161,
+    hubToPickupKm: 0,
+    dropoffToHubKm: 161,
+    pickupDateTime: DAYTIME,
+  });
+  assert.equal(sunCity.tripCost, 2495.5);
+  assert.equal(sunCity.deadheadFee, 0);
+  assert.equal(sunCity.emptyReturnFee, 1247.75);
+  // hub -> pickup -> drop-off -> hub is 322 km, not 483 km.
+  assert.equal(sunCity.actualVehicleKm, 322);
+  assert.equal(sunCity.operatingCostFloor, 2420);
+  assert.equal(sunCity.costFloorAdjustment, 0);
+  assert.equal(sunCity.costFloorApplied, false);
+  assert.equal(sunCity.total, 3740);
+
+  const shorter = quote({
+    tripKm: 120,
+    hubToPickupKm: 40,
+    dropoffToHubKm: 40,
+  });
+  assert.equal(shorter.actualVehicleKm, 200);
+  assert.equal(shorter.operatingCostFloor, 1000);
+  assert.equal(shorter.costFloorAdjustment, 0);
+  assert.equal(shorter.total, 2250);
 });
 
 test("minimum fare is compared before surcharges and waiting is billed hourly", () => {

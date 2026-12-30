@@ -109,7 +109,7 @@ export function buildSystemPrompt(): string {
     "",
     "FLEET & PRICING",
     fleetFacts(),
-    `- Transfers are charged per vehicle (never per passenger) and use the greater of the calculated trip cost or the minimum fare for the vehicle.`,
+    `- Transfers are charged per vehicle (never per passenger) and use the greater of the calculated trip cost or the minimum fare, subject to a no-loss operating cost floor for the actual vehicle kilometres driven.`,
     `- Trips up to ${PRICING_CONFIG.longDistanceThresholdKm} km include ${PRICING_CONFIG.freeHubRadiusKm} km of free positioning from our Centurion hub on each leg; excess positioning is charged at ${formatZAR(PRICING_CONFIG.deadheadRatePerKm)}/km.`,
     `- Trips over ${PRICING_CONFIG.longDistanceThresholdKm} km use ${formatZAR(VEHICLE_TIERS["suzuki-dzire"].ratePerKm)}/km (Suzuki Dzire) or ${formatZAR(VEHICLE_TIERS["haval-h6-gt"].ratePerKm)}/km (Haval H6 GT) with a ${Math.round(PRICING_CONFIG.emptyReturnMultiplier * 100)}% empty-return recovery and no positioning fee.`,
     `- Listed route fares are all-in estimates for the door-to-door journey. Airport transfers between Centurion and OR Tambo or Lanseria are fixed fares that include tolls.`,

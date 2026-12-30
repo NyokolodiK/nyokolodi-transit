@@ -27,6 +27,7 @@ export interface FareEstimate {
   deadheadFee?: number;
   emptyReturnFee?: number;
   minFareApplied?: boolean;
+  costFloorAdjustment?: number;
   afterHoursFee?: number;
   holidayFee?: number;
   waitingFee?: number;
@@ -116,6 +117,7 @@ export function estimateDirectiveFare(
     deadheadFee: quote.deadheadFee,
     emptyReturnFee: quote.emptyReturnFee,
     minFareApplied: quote.minFareApplied,
+    costFloorAdjustment: quote.costFloorAdjustment,
     afterHoursFee: quote.afterHoursFee,
     holidayFee: quote.holidayFee,
     waitingFee: quote.waitingFee,

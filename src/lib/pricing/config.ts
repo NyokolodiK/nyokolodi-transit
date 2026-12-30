@@ -28,6 +28,13 @@ export interface VehicleTierConfig {
   baseRatePerKm: number;
   /** Minimum order fare in ZAR. */
   minFare: number;
+  /**
+   * Conservative all-in operating cost floor per vehicle-km in ZAR (fuel,
+   * maintenance, tyres, insurance, licensing, depreciation and driver
+   * allowance). Used only as a final no-loss guardrail; normal per-km rates
+   * sit well above it.
+   */
+  operatingCostFloorPerKm: number;
   charterPerHour: number;
   charterMinimumHours: number;
   /** Whether the vehicle can currently be booked online. */
@@ -43,6 +50,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     ratePerKm: 12.5,
     baseRatePerKm: 12.5,
     minFare: 400,
+    operatingCostFloorPerKm: 5,
     charterPerHour: 400,
     charterMinimumHours: 2,
     available: true,
@@ -55,6 +63,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     ratePerKm: 15.5,
     baseRatePerKm: 15.5,
     minFare: 650,
+    operatingCostFloorPerKm: 7.5,
     charterPerHour: 400,
     charterMinimumHours: 2,
     available: true,
@@ -67,6 +76,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     ratePerKm: 16,
     baseRatePerKm: 16,
     minFare: 550,
+    operatingCostFloorPerKm: 8.5,
     charterPerHour: 500,
     charterMinimumHours: 2,
     available: false,
