@@ -1,81 +1,130 @@
 import {
   DEFAULT_VEHICLE,
+  MANUAL_CONFIRMATION_MESSAGE,
+  PER_VEHICLE_POSITIONING_NOTE,
   PRICING_CONFIG,
   VEHICLE_TIERS,
   getCorridorFare,
   getVehicleTier,
+  normalizeCorridorId,
+  normalizeVehicleTierId,
   type CorridorId,
   type VehicleTierId,
 } from "./config";
 import { parsePickupDateTime } from "./datetime";
 import { formatZAR } from "./format";
-import { isSouthAfricanPublicHoliday } from "./holidays";
+
+export type PricingMode = "corridor" | "distance";
 
 export interface QuoteInput {
-  vehicle: VehicleTierId;
+  vehicle: VehicleTierId | string;
   /** Fixed airport corridor, or null/undefined for a custom route. */
-  corridor?: CorridorId | null;
+  corridor?: CorridorId | string | null;
   /** Passenger trip distance for one leg, in km. */
-  tripDistanceKm: number;
-  /** Distance from the Centurion base to the pickup, in km. */
-  approachDistanceKm?: number;
-  /** Tolls in ZAR; ignored when a fixed airport corridor applies. */
-  tollsZar?: number;
+  tripKm?: number;
+  /** Backwards-compatible alias for tripKm. */
+  tripDistanceKm?: number;
+  /** Driving distance from the dispatch hub to the pickup, in km. */
+  hubToPickupKm?: number | null;
+  /** Driving distance from the drop-off back to the dispatch hub, in km. */
+  dropoffToHubKm?: number | null;
+  /** Backwards-compatible alias for hubToPickupKm. */
+  approachDistanceKm?: number | null;
   /** ISO-8601 pickup date/time (naive values are treated as SAST). */
   pickupDateTime: string;
   /** Return leg booked with the same driver. */
   isRoundTrip?: boolean;
   /** Return leg already has a paying load, so no empty-return fee. */
   hasReturnLoad?: boolean;
-  /** Driver waits at the destination then returns with the customer. */
-  waitAndReturnHours?: number;
-  /** Additional waiting minutes at pickup (flight delays, extra stops). */
+  /** Optional waiting at pickup, billed at R200/hour. Defaults to 0. */
+  waitingHours?: number;
+  /** Backwards-compatible alias for waitingHours (converted to hours). */
   waitingMinutes?: number;
-  isAirportArrival?: boolean;
-  /** Optional override for special proclaimed holidays. */
+  /** Optional override for a configured public holiday / festive date. */
   isPublicHoliday?: boolean;
-  /** Optional override for peak festive dates. */
-  isPeakFestive?: boolean;
-  /** Optional trip labels for the customer-safe WhatsApp summary. */
+  /** Optional override for a configured festive date. */
+  isHoliday?: boolean;
+  /** Tolls in ZAR; ignored when a fixed airport corridor applies. */
+  tollsZar?: number;
+  /** Explicit flag from route resolution when hub legs could not resolve. */
+  needsManualConfirmation?: boolean;
+  /** Optional trip labels for customer-facing summaries. */
   trip?: {
     origin?: string;
     destination?: string;
   };
 }
 
-export type TimeSurchargeType =
-  | "none"
-  | "after-hours"
-  | "public-holiday"
-  | "peak-festive";
+export interface QuoteLineItem {
+  key:
+    | "base"
+    | "positioning"
+    | "minimum"
+    | "empty-return"
+    | "return-discount"
+    | "after-hours"
+    | "holiday"
+    | "waiting"
+    | "tolls"
+    | "total";
+  label: string;
+  /** Signed amount in ZAR (discounts are negative). */
+  amount: number;
+  display: string;
+}
 
 export interface QuoteBreakdown {
   vehicle: VehicleTierId;
+  vehicleLabel: string;
+  pricingMode: PricingMode;
+  longDistanceApplied: boolean;
   corridor: CorridorId | null;
+  tripKm: number;
+  /** Backwards-compatible alias for tripKm. */
   tripDistanceKm: number;
-  approachDistanceKm: number;
+  hubToPickupKm: number;
+  dropoffToHubKm: number;
+  deadheadPickupKm: number;
+  deadheadReturnKm: number;
+  billableDeadheadKm: number;
+  /** Passenger-leg charge (corridor rate or tripKm × ratePerKm). */
+  tripCost: number;
+  /** Backwards-compatible alias for tripCost. */
   baseFare: number;
+  deadheadFee: number;
+  /** Backwards-compatible alias for deadheadFee. */
   positioningFee: number;
   emptyReturnFee: number;
-  /** True when the reduced long-distance rate applied to extra kilometres. */
-  longDistanceApplied: boolean;
+  minFareApplied: boolean;
+  /** Backwards-compatible alias for minFareApplied. */
+  minimumApplied: boolean;
+  subtotalBeforeSurcharges: number;
+  /** Same as subtotalBeforeSurcharges, after return discount. */
+  subtotal: number;
+  afterHoursFee: number;
+  /** Backwards-compatible alias for afterHoursFee. */
+  afterHoursSurcharge: number;
+  holidayFee: number;
+  /** Backwards-compatible alias for holidayFee. */
+  holidaySurcharge: number;
   waitingFee: number;
   tolls: number;
   returnDiscount: number;
-  afterHoursSurcharge: number;
-  holidaySurcharge: number;
-  surchargeType: TimeSurchargeType;
-  surchargeRate: number;
   isRoundTrip: boolean;
   isAfterHours: boolean;
   isPublicHoliday: boolean;
-  isPeakFestive: boolean;
-  minimumApplied: boolean;
-  subtotal: number;
-  roundingAdjustment: number;
+  rawTotal: number;
+  /** Client-facing total rounded to the nearest R10. */
+  total: number;
   totalRoundedZar: number;
+  roundingAdjustment: number;
+  needsManualConfirmation: boolean;
+  manualConfirmationMessage: string | null;
+  lineItems: QuoteLineItem[];
   /** Plain-language, all-in estimate ready to send to a customer. */
   formattedWhatsAppSummary: string;
+  /** Itemised WhatsApp confirmation text including pricingMode. */
+  formattedWhatsAppConfirmation: string;
 }
 
 function roundMoney(value: number): number {
@@ -87,31 +136,192 @@ function nonNegative(value: number | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-function buildWhatsAppSummary(params: {
-  vehicle: VehicleTierId;
-  corridor: CorridorId | null;
-  totalRoundedZar: number;
+function parseOptionalDistance(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+function formatSignedDiscount(amount: number): string {
+  return `-${formatZAR(amount)}`;
+}
+
+function buildLineItems(params: {
+  pricingMode: PricingMode;
+  tripCost: number;
+  deadheadFee: number;
+  minimumFareAdjustment: number;
+  emptyReturnFee: number;
+  returnDiscount: number;
+  afterHoursFee: number;
+  holidayFee: number;
+  waitingFee: number;
+  tolls: number;
+  total: number;
+}): QuoteLineItem[] {
+  const {
+    pricingMode,
+    tripCost,
+    deadheadFee,
+    minimumFareAdjustment,
+    emptyReturnFee,
+    returnDiscount,
+    afterHoursFee,
+    holidayFee,
+    waitingFee,
+    tolls,
+    total,
+  } = params;
+
+  const items: QuoteLineItem[] = [
+    {
+      key: "base",
+      label: pricingMode === "corridor" ? "Corridor Rate" : "Base Trip",
+      amount: tripCost,
+      display: formatZAR(tripCost),
+    },
+    {
+      key: "positioning",
+      label: "Hub Positioning Fee",
+      amount: deadheadFee,
+      display: formatZAR(deadheadFee),
+    },
+  ];
+
+  if (minimumFareAdjustment > 0) {
+    items.push({
+      key: "minimum",
+      label: "Minimum Fare Adjustment",
+      amount: minimumFareAdjustment,
+      display: formatZAR(minimumFareAdjustment),
+    });
+  }
+  if (emptyReturnFee > 0) {
+    items.push({
+      key: "empty-return",
+      label: "Empty-Return Fee",
+      amount: emptyReturnFee,
+      display: formatZAR(emptyReturnFee),
+    });
+  }
+  items.push({
+    key: "return-discount",
+    label: "Return Discount",
+    amount: -returnDiscount,
+    display: returnDiscount > 0 ? formatSignedDiscount(returnDiscount) : formatZAR(0),
+  });
+  items.push({
+    key: "after-hours",
+    label: "After-Hours Surcharge",
+    amount: afterHoursFee,
+    display: formatZAR(afterHoursFee),
+  });
+  if (holidayFee > 0) {
+    items.push({
+      key: "holiday",
+      label: "Holiday Surcharge",
+      amount: holidayFee,
+      display: formatZAR(holidayFee),
+    });
+  }
+  if (waitingFee > 0) {
+    items.push({
+      key: "waiting",
+      label: "Waiting",
+      amount: waitingFee,
+      display: formatZAR(waitingFee),
+    });
+  }
+  if (tolls > 0) {
+    items.push({
+      key: "tolls",
+      label: "Tolls",
+      amount: tolls,
+      display: formatZAR(tolls),
+    });
+  }
+
+  items.push({
+    key: "total",
+    label: "Final Total",
+    amount: total,
+    display: formatZAR(total),
+  });
+
+  return items;
+}
+
+function formatBreakdownMessage(params: {
+  quote: Omit<
+    QuoteBreakdown,
+    "formattedWhatsAppSummary" | "formattedWhatsAppConfirmation"
+  >;
   trip?: { origin?: string; destination?: string };
+  title: string;
 }): string {
-  const { vehicle, corridor, totalRoundedZar, trip } = params;
-  const tier = getVehicleTier(vehicle);
+  const { quote, trip, title } = params;
   const tripLine =
     trip?.origin && trip?.destination
       ? `Trip: ${trip.origin} → ${trip.destination}`
       : null;
 
   const lines = [
-    "Nyokolodi Transit — fare estimate",
+    title,
     tripLine,
-    `Vehicle: ${tier.label}`,
-    `Estimated fare: ${formatZAR(totalRoundedZar)}`,
-    corridor
-      ? "Includes tolls. Parking excluded."
-      : "Tolls (if any) and parking excluded.",
-    "Estimate only — final fare confirmed by dispatch.",
-  ].filter((line): line is string => Boolean(line));
+    `Vehicle: ${quote.vehicleLabel}`,
+    `pricingMode: ${quote.pricingMode}`,
+    `Trip Distance: ${quote.tripKm} km`,
+    `Base Trip / Corridor Rate: ${formatZAR(quote.tripCost)}`,
+    `Positioning Fee: ${formatZAR(quote.deadheadFee)}`,
+  ];
 
-  return lines.join("\n");
+  if (quote.minFareApplied) {
+    const minimumAdjustment = Math.max(
+      0,
+      quote.subtotalBeforeSurcharges -
+        (quote.tripCost + quote.deadheadFee + quote.emptyReturnFee)
+    );
+    if (minimumAdjustment > 0) {
+      lines.push(
+        `Minimum Fare Adjustment: ${formatZAR(minimumAdjustment)}`
+      );
+    }
+  }
+  if (quote.emptyReturnFee > 0) {
+    lines.push(`Empty-Return Fee: ${formatZAR(quote.emptyReturnFee)}`);
+  }
+  if (quote.returnDiscount > 0) {
+    lines.push(`Return Discount: ${formatSignedDiscount(quote.returnDiscount)}`);
+  }
+  lines.push(`After-Hours: ${formatZAR(quote.afterHoursFee)}`);
+  if (quote.holidayFee > 0) {
+    lines.push(`Holiday Surcharge: ${formatZAR(quote.holidayFee)}`);
+  }
+  if (quote.waitingFee > 0) {
+    lines.push(`Waiting: ${formatZAR(quote.waitingFee)}`);
+  }
+  if (quote.tolls > 0) {
+    lines.push(`Tolls: ${formatZAR(quote.tolls)}`);
+  }
+
+  lines.push(
+    quote.needsManualConfirmation
+      ? `Final Total: ${MANUAL_CONFIRMATION_MESSAGE}`
+      : `Final Total: ${formatZAR(quote.total)}`
+  );
+
+  lines.push(PER_VEHICLE_POSITIONING_NOTE);
+  lines.push(
+    quote.pricingMode === "corridor"
+      ? "Includes tolls. Parking excluded."
+      : "Tolls (if any) and parking excluded."
+  );
+  lines.push("Estimate only — final fare confirmed by dispatch.");
+
+  return lines
+    .filter((line): line is string => Boolean(line))
+    .join("\n");
 }
 
 /**
@@ -119,108 +329,117 @@ function buildWhatsAppSummary(params: {
  * pages, AI chat, WhatsApp assistant and tests.
  *
  * Order of calculation:
- *   base fare (one or two legs) + positioning + empty return
- *   - return-trip discount
- *   + single highest time surcharge (after-hours / public holiday / peak festive)
- *   + waiting + tolls
- *   -> subtotal -> rounded final total.
+ * - Corridor: fixed daytime one-way rate overrides distance and positioning.
+ * - Distance <= threshold: tripKm × ratePerKm + excess hub positioning legs.
+ * - Distance > threshold: tripKm × ratePerKm + empty-return recovery (no
+ *   hub positioning), with a configurable flag.
+ * - Apply the vehicle minimum fare to the pre-surcharge subtotal, then apply
+ *   return-trip discount, after-hours/holiday surcharges and waiting.
+ * - Round only the client-facing final total to the nearest R10.
  */
 export function calculateQuote(input: QuoteInput): QuoteBreakdown {
-  const requestedTier = input.vehicle ?? DEFAULT_VEHICLE;
-  const tier = VEHICLE_TIERS[requestedTier] ?? VEHICLE_TIERS[DEFAULT_VEHICLE];
+  const requestedVehicle =
+    normalizeVehicleTierId(input.vehicle) ?? DEFAULT_VEHICLE;
+  const tier = VEHICLE_TIERS[requestedVehicle] ?? VEHICLE_TIERS[DEFAULT_VEHICLE];
   const vehicle = tier.id;
 
-  const tripDistanceKm = nonNegative(input.tripDistanceKm);
-  const approachDistanceKm = nonNegative(input.approachDistanceKm);
-  const waitAndReturnHours = nonNegative(input.waitAndReturnHours);
-  const waitingMinutesInput = nonNegative(input.waitingMinutes);
+  const tripKm = nonNegative(input.tripKm ?? input.tripDistanceKm);
   const isRoundTrip = Boolean(input.isRoundTrip);
   const hasReturnLoad = Boolean(input.hasReturnLoad);
 
-  // A fixed corridor only applies to bookable corridor tiers.
-  const corridorFare = getCorridorFare(input.corridor ?? null, vehicle);
+  const corridorId = normalizeCorridorId(input.corridor ?? null);
+  const corridorFareRaw = getCorridorFare(corridorId, vehicle);
+  const pricingMode: PricingMode =
+    corridorFareRaw !== null ? "corridor" : "distance";
   const corridor: CorridorId | null =
-    corridorFare !== null ? (input.corridor as CorridorId) : null;
+    pricingMode === "corridor" ? corridorId : null;
 
-  // Only a genuine wait-and-return (at least 2 hours) is treated as a
-  // return trip; shorter waits are not billed as wait-and-return jobs.
-  const isWaitAndReturn = waitAndReturnHours >= 2;
-  const returnsWithDriver = isRoundTrip || isWaitAndReturn;
+  const hubToPickupInput =
+    input.hubToPickupKm !== undefined
+      ? input.hubToPickupKm
+      : input.approachDistanceKm;
+  const hubToPickupResolved = parseOptionalDistance(hubToPickupInput);
+  const dropoffToHubResolved = parseOptionalDistance(input.dropoffToHubKm);
 
-  // Custom trips start at the standard per-km rate. Beyond the 100 km
-  // threshold, bookable tiers continue at a reduced long-distance marginal
-  // rate, so pricing stays continuous and distance-based (no 100 km cliff).
-  const thresholdKm = PRICING_CONFIG.longDistanceThresholdKm;
-  const longDistanceApplied =
-    corridorFare === null &&
-    tier.longDistanceRatePerKm !== undefined &&
-    tripDistanceKm > thresholdKm;
-  const customLegFare = longDistanceApplied
-    ? thresholdKm * tier.baseRatePerKm +
-      (tripDistanceKm - thresholdKm) * tier.longDistanceRatePerKm!
-    : Math.max(tier.minFare, tripDistanceKm * tier.baseRatePerKm);
-  const legFare = roundMoney(corridorFare ?? customLegFare);
-  const baseFare = roundMoney(legFare * (returnsWithDriver ? 2 : 1));
-  const minimumApplied =
-    corridorFare === null &&
-    !longDistanceApplied &&
-    customLegFare > tripDistanceKm * tier.baseRatePerKm;
-  // The return leg keeps the vehicle's minimum fare as a floor.
-  const returnDiscount = returnsWithDriver
-    ? roundMoney(
-        Math.max(
-          0,
-          Math.min(
-            legFare * PRICING_CONFIG.returnTripDiscountRate,
-            legFare - tier.minFare
-          )
-        )
-      )
-    : 0;
+  const hubToPickupKm = hubToPickupResolved ?? 0;
+  const dropoffToHubKm = dropoffToHubResolved ?? 0;
+  const isLongDistance =
+    pricingMode === "distance" &&
+    tripKm > PRICING_CONFIG.longDistanceThresholdKm;
 
-  // Positioning: free within the hub radius, charged beyond it at a
-  // cost-covering rate. Applies to airport pickups outside the hub too.
-  const positioningFee = roundMoney(
-    Math.max(0, approachDistanceKm - PRICING_CONFIG.freeHubRadiusKm) *
-      PRICING_CONFIG.outOfZoneRatePerKm
+  const hubLegsUnavailable =
+    hubToPickupResolved === null || dropoffToHubResolved === null;
+  const needsManualConfirmation =
+    Boolean(input.needsManualConfirmation) ||
+    (pricingMode === "distance" && hubLegsUnavailable);
+
+  let tripCost = 0;
+  let deadheadPickupKm = 0;
+  let deadheadReturnKm = 0;
+  let billableDeadheadKm = 0;
+  let deadheadFee = 0;
+  let emptyReturnFee = 0;
+  let minFareApplied = false;
+  let subtotalBeforeSurcharges = 0;
+  let returnDiscount = 0;
+
+  if (pricingMode === "corridor") {
+    const corridorFare = corridorFareRaw as number;
+    tripCost = roundMoney(corridorFare * (isRoundTrip ? 2 : 1));
+    subtotalBeforeSurcharges = tripCost;
+    returnDiscount = isRoundTrip
+      ? roundMoney(corridorFare * PRICING_CONFIG.returnTripDiscountRate)
+      : 0;
+  } else {
+    const oneLegTripCost = roundMoney(tripKm * tier.ratePerKm);
+    tripCost = roundMoney(oneLegTripCost * (isRoundTrip ? 2 : 1));
+
+    if (!isLongDistance) {
+      deadheadPickupKm = Math.max(
+        0,
+        hubToPickupKm - PRICING_CONFIG.freeHubRadiusKm
+      );
+      deadheadReturnKm = Math.max(
+        0,
+        dropoffToHubKm - PRICING_CONFIG.freeHubRadiusKm
+      );
+      billableDeadheadKm = deadheadPickupKm + deadheadReturnKm;
+      deadheadFee = roundMoney(
+        billableDeadheadKm * PRICING_CONFIG.deadheadRatePerKm
+      );
+    } else {
+      // Long-distance trips do not stack R5/km hub positioning; the
+      // empty-return fee covers vehicle recovery instead.
+      billableDeadheadKm = 0;
+      deadheadFee = 0;
+      if (
+        !isRoundTrip &&
+        !hasReturnLoad &&
+        PRICING_CONFIG.emptyReturnEnabled
+      ) {
+        emptyReturnFee = roundMoney(
+          oneLegTripCost * PRICING_CONFIG.emptyReturnMultiplier
+        );
+      }
+    }
+
+    const preMinimum = tripCost + deadheadFee + emptyReturnFee;
+    minFareApplied = preMinimum < tier.minFare;
+    subtotalBeforeSurcharges = Math.max(tier.minFare, preMinimum);
+
+    if (isRoundTrip) {
+      returnDiscount = roundMoney(
+        oneLegTripCost * PRICING_CONFIG.returnTripDiscountRate
+      );
+    }
+  }
+
+  const discountedSubtotal = Math.max(
+    0,
+    subtotalBeforeSurcharges - returnDiscount
   );
 
-  // For bookable tiers the reduced long-distance rate already covers return
-  // recovery. Quote-only tiers without that rate (group shuttle) keep the
-  // one-way empty-return recovery unless a return leg or return load exists.
-  const emptyReturnFee =
-    corridor ||
-    returnsWithDriver ||
-    hasReturnLoad ||
-    longDistanceApplied ||
-    tripDistanceKm <= thresholdKm
-      ? 0
-      : roundMoney(
-          tripDistanceKm *
-            tier.baseRatePerKm *
-            PRICING_CONFIG.emptyReturnMultiplier
-        );
-
-  // Wait-and-return gets no free waiting allowance and is billed from the
-  // first started 30-minute block.
-  const waitingMinutes =
-    waitingMinutesInput + (isWaitAndReturn ? waitAndReturnHours * 60 : 0);
-  const freeWaitingMinutes = isWaitAndReturn
-    ? 0
-    : input.isAirportArrival
-      ? PRICING_CONFIG.airportArrivalFreeWaitingMinutes
-      : PRICING_CONFIG.standardFreeWaitingMinutes;
-  const billableWaitingMinutes = Math.max(0, waitingMinutes - freeWaitingMinutes);
-  const waitingBlocks =
-    billableWaitingMinutes > 0
-      ? Math.ceil(billableWaitingMinutes / PRICING_CONFIG.waitingBlockMinutes)
-      : 0;
-  const feePerBlock =
-    PRICING_CONFIG.waitingRatePerHour *
-    (PRICING_CONFIG.waitingBlockMinutes / 60);
-  const waitingFee = roundMoney(waitingBlocks * feePerBlock);
-
-  // Time surcharges are evaluated in SAST and never compounded.
+  // Time surcharges are evaluated in SAST.
   const { parts } = parsePickupDateTime(input.pickupDateTime);
   const minutesOfDay = parts.hour * 60 + parts.minute;
   const afterHoursStart =
@@ -229,94 +448,144 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
   const afterHoursEnd =
     PRICING_CONFIG.afterHoursEndHour * 60 +
     PRICING_CONFIG.afterHoursEndMinute;
+  // The window is inclusive at both ends: 21:00 through 06:00 SAST.
   const isAfterHours =
-    minutesOfDay >= afterHoursStart || minutesOfDay < afterHoursEnd;
+    minutesOfDay >= afterHoursStart || minutesOfDay <= afterHoursEnd;
 
   const monthDay = parts.date.slice(5);
-  const isPeakFestive =
-    input.isPeakFestive ??
+  const isConfiguredHoliday =
+    PRICING_CONFIG.holidaySurchargeEnabled &&
+    ((PRICING_CONFIG.holidayDates as readonly string[]).includes(parts.date) ||
+      (PRICING_CONFIG.holidayDates as readonly string[]).includes(monthDay));
+  const isConfiguredFestive =
+    PRICING_CONFIG.holidaySurchargeEnabled &&
     (PRICING_CONFIG.peakFestiveMonthDays as readonly string[]).includes(
       monthDay
     );
   const isPublicHoliday =
-    input.isPublicHoliday ?? isSouthAfricanPublicHoliday(parts.date);
+    input.isPublicHoliday ?? input.isHoliday ?? isConfiguredHoliday;
+  const isPeakFestive = isConfiguredFestive;
 
-  const drivingSubtotal = Math.max(
-    0,
-    roundMoney(baseFare - returnDiscount + positioningFee + emptyReturnFee)
-  );
-
-  let afterHoursSurcharge = 0;
-  let holidaySurcharge = 0;
-  let surchargeType: TimeSurchargeType = "none";
-  let surchargeRate = 0;
-
-  if (isPeakFestive) {
-    surchargeType = "peak-festive";
-    surchargeRate = PRICING_CONFIG.peakFestivePercent / 100;
-    holidaySurcharge = roundMoney(drivingSubtotal * surchargeRate);
-  } else if (isPublicHoliday) {
-    surchargeType = "public-holiday";
-    surchargeRate = PRICING_CONFIG.publicHolidayPercent / 100;
-    holidaySurcharge = roundMoney(drivingSubtotal * surchargeRate);
-  } else if (isAfterHours) {
-    surchargeType = "after-hours";
-    surchargeRate = PRICING_CONFIG.afterHoursPercent / 100;
-    const rawSurcharge = roundMoney(drivingSubtotal * surchargeRate);
-    afterHoursSurcharge = corridor
-      ? roundMoney(
-          Math.min(rawSurcharge, PRICING_CONFIG.corridorAfterHoursCapZar)
-        )
-      : rawSurcharge;
+  let afterHoursFee = 0;
+  if (isAfterHours) {
+    const rawAfterHours =
+      discountedSubtotal * (PRICING_CONFIG.afterHoursPercent / 100);
+    afterHoursFee = Math.min(rawAfterHours, PRICING_CONFIG.afterHoursCapZar);
   }
+
+  let holidayFee = 0;
+  if (PRICING_CONFIG.holidaySurchargeEnabled) {
+    if (isPeakFestive) {
+      holidayFee =
+        discountedSubtotal * (PRICING_CONFIG.peakFestivePercent / 100);
+    } else if (isPublicHoliday) {
+      holidayFee =
+        discountedSubtotal * (PRICING_CONFIG.publicHolidayPercent / 100);
+    }
+  }
+
+  const waitingHours =
+    nonNegative(input.waitingHours) + nonNegative(input.waitingMinutes) / 60;
+  const waitingFee = roundMoney(
+    waitingHours * PRICING_CONFIG.waitingRatePerHour
+  );
 
   // Tolls are included in fixed corridor rates and passed through otherwise.
   const tolls = corridor ? 0 : roundMoney(nonNegative(input.tollsZar));
+  const rawTotal =
+    discountedSubtotal + afterHoursFee + holidayFee + waitingFee + tolls;
 
-  const subtotal = roundMoney(
-    drivingSubtotal +
-      afterHoursSurcharge +
-      holidaySurcharge +
-      waitingFee +
-      tolls
-  );
   const step = PRICING_CONFIG.roundingStepZar;
-  const totalRoundedZar = Math.max(0, Math.round(subtotal / step) * step);
-  const roundingAdjustment = roundMoney(totalRoundedZar - subtotal);
+  const total = Math.max(0, Math.round(rawTotal / step) * step);
+  const roundingAdjustment = roundMoney(total - rawTotal);
 
-  const breakdown: QuoteBreakdown = {
-    vehicle,
-    corridor,
-    tripDistanceKm,
-    approachDistanceKm,
-    baseFare,
-    positioningFee,
+  const minimumFareAdjustment =
+    pricingMode === "distance" && minFareApplied
+      ? Math.max(
+          0,
+          subtotalBeforeSurcharges -
+            (tripCost + deadheadFee + emptyReturnFee)
+        )
+      : 0;
+
+  const lineItems = buildLineItems({
+    pricingMode,
+    tripCost,
+    deadheadFee,
+    minimumFareAdjustment,
     emptyReturnFee,
-    longDistanceApplied,
+    returnDiscount,
+    afterHoursFee,
+    holidayFee,
+    waitingFee,
+    tolls,
+    total,
+  });
+
+  const baseBreakdown: Omit<
+    QuoteBreakdown,
+    "formattedWhatsAppSummary" | "formattedWhatsAppConfirmation"
+  > = {
+    vehicle,
+    vehicleLabel: tier.label,
+    pricingMode,
+    longDistanceApplied: isLongDistance,
+    corridor,
+    tripKm,
+    tripDistanceKm: tripKm,
+    hubToPickupKm,
+    dropoffToHubKm,
+    deadheadPickupKm,
+    deadheadReturnKm,
+    billableDeadheadKm,
+    tripCost,
+    baseFare: tripCost,
+    deadheadFee,
+    positioningFee: deadheadFee,
+    emptyReturnFee,
+    minFareApplied,
+    minimumApplied: minFareApplied,
+    subtotalBeforeSurcharges,
+    subtotal: discountedSubtotal,
+    afterHoursFee,
+    afterHoursSurcharge: afterHoursFee,
+    holidayFee,
+    holidaySurcharge: holidayFee,
     waitingFee,
     tolls,
     returnDiscount,
-    afterHoursSurcharge,
-    holidaySurcharge,
-    surchargeType,
-    surchargeRate,
     isRoundTrip,
     isAfterHours,
-    isPublicHoliday,
-    isPeakFestive,
-    minimumApplied,
-    subtotal,
+    isPublicHoliday: Boolean(isPublicHoliday),
+    rawTotal,
+    total,
+    totalRoundedZar: total,
     roundingAdjustment,
-    totalRoundedZar,
-    formattedWhatsAppSummary: buildWhatsAppSummary({
-      vehicle,
-      corridor,
-      totalRoundedZar,
-      trip: input.trip,
-    }),
+    needsManualConfirmation,
+    manualConfirmationMessage: needsManualConfirmation
+      ? MANUAL_CONFIRMATION_MESSAGE
+      : null,
+    lineItems: lineItems.map((item) =>
+      item.key === "total" && needsManualConfirmation
+        ? {
+            ...item,
+            display: MANUAL_CONFIRMATION_MESSAGE,
+          }
+        : item
+    ),
   };
 
-  return breakdown;
+  const formattedWhatsAppConfirmation = formatBreakdownMessage({
+    quote: baseBreakdown,
+    trip: input.trip,
+    title: "Nyokolodi Transit — fare estimate",
+  });
+
+  return {
+    ...baseBreakdown,
+    formattedWhatsAppSummary: formattedWhatsAppConfirmation,
+    formattedWhatsAppConfirmation,
+  };
 }
 
 /**
@@ -327,23 +596,24 @@ export function formatCustomerExplanation(quote: QuoteBreakdown): string {
   const tier = getVehicleTier(quote.vehicle);
   const parts: string[] = [];
 
-  if (quote.corridor) {
+  if (quote.pricingMode === "corridor") {
     parts.push("Fixed airport fare", "tolls included");
   } else {
-    parts.push(`${quote.tripDistanceKm} km trip`);
-    if (quote.minimumApplied) {
+    parts.push(`${quote.tripKm} km trip`);
+    if (quote.minFareApplied) {
       parts.push(`minimum ${formatZAR(tier.minFare)} applied`);
     }
   }
   if (quote.isRoundTrip) {
     parts.push("return trip");
   }
-  if (quote.surchargeType === "after-hours") {
+  if (quote.isAfterHours) {
     parts.push(`incl. ${PRICING_CONFIG.afterHoursPercent}% after-hours`);
-  } else if (quote.surchargeType === "public-holiday") {
-    parts.push(`incl. ${PRICING_CONFIG.publicHolidayPercent}% public holiday`);
-  } else if (quote.surchargeType === "peak-festive") {
-    parts.push(`incl. ${PRICING_CONFIG.peakFestivePercent}% peak festive`);
+  }
+  if (quote.holidayFee > 0) {
+    parts.push(
+      `incl. ${PRICING_CONFIG.publicHolidayPercent}% holiday surcharge`
+    );
   }
   if (quote.waitingFee > 0) {
     parts.push("incl. waiting");
@@ -365,7 +635,7 @@ export interface CharterFare {
 
 export function calculateCharterFare(params: {
   hours: number;
-  vehicle: VehicleTierId;
+  vehicle: VehicleTierId | string;
 }): CharterFare {
   const tier = getVehicleTier(params.vehicle);
   const hours = nonNegative(params.hours);
@@ -381,17 +651,24 @@ export function calculateCharterFare(params: {
 
 /** Itemized breakdown for internal staff notifications only. */
 export function formatInternalBreakdown(quote: QuoteBreakdown): string {
+  const baseLabel =
+    quote.pricingMode === "corridor" ? "Corridor rate" : "Base trip";
   const lines = [
-    `Base fare: ${formatZAR(quote.baseFare)}`,
-    `Out-of-zone approach: ${formatZAR(quote.positioningFee)}`,
+    `Pricing mode: ${quote.pricingMode}`,
+    `Trip distance: ${quote.tripKm} km`,
+    `Hub to pickup: ${quote.hubToPickupKm} km`,
+    `Drop-off to hub: ${quote.dropoffToHubKm} km`,
+    `Billable deadhead: ${quote.billableDeadheadKm} km`,
+    `${baseLabel}: ${formatZAR(quote.tripCost)}`,
+    `Positioning fee: ${formatZAR(quote.deadheadFee)}`,
   ];
-  if (quote.longDistanceApplied) {
-    lines.push(
-      `Long-distance rate: applied beyond ${PRICING_CONFIG.longDistanceThresholdKm} km`
-    );
-  }
   if (quote.emptyReturnFee > 0) {
-    lines.push(`One-way empty return: ${formatZAR(quote.emptyReturnFee)}`);
+    lines.push(`Empty-return fee: ${formatZAR(quote.emptyReturnFee)}`);
+  }
+  if (quote.minFareApplied) {
+    lines.push(
+      `Minimum fare applied: ${formatZAR(VEHICLE_TIERS[quote.vehicle].minFare)}`
+    );
   }
   if (quote.returnDiscount > 0) {
     lines.push(`Return-trip discount: -${formatZAR(quote.returnDiscount)}`);
@@ -402,21 +679,21 @@ export function formatInternalBreakdown(quote: QuoteBreakdown): string {
   if (quote.tolls > 0) {
     lines.push(`Tolls: ${formatZAR(quote.tolls)}`);
   }
-  if (quote.afterHoursSurcharge > 0) {
-    lines.push(`After-hours surcharge: ${formatZAR(quote.afterHoursSurcharge)}`);
+  if (quote.afterHoursFee > 0) {
+    lines.push(`After-hours fee: ${formatZAR(quote.afterHoursFee)}`);
   }
-  if (quote.holidaySurcharge > 0) {
-    const label =
-      quote.surchargeType === "peak-festive"
-        ? "Peak festive surcharge"
-        : "Public holiday surcharge";
-    lines.push(`${label}: ${formatZAR(quote.holidaySurcharge)}`);
+  if (quote.holidayFee > 0) {
+    lines.push(`Holiday fee: ${formatZAR(quote.holidayFee)}`);
   }
-  lines.push(`Subtotal: ${formatZAR(quote.subtotal)}`);
+  if (quote.needsManualConfirmation) {
+    lines.push(`Manual confirmation: ${MANUAL_CONFIRMATION_MESSAGE}`);
+  }
+  lines.push(`Subtotal before surcharges: ${formatZAR(quote.subtotalBeforeSurcharges)}`);
+  lines.push(`Raw total: ${formatZAR(quote.rawTotal)}`);
   if (quote.roundingAdjustment !== 0) {
     const sign = quote.roundingAdjustment > 0 ? "+" : "-";
     lines.push(`Rounding: ${sign}${formatZAR(Math.abs(quote.roundingAdjustment))}`);
   }
-  lines.push(`Total: ${formatZAR(quote.totalRoundedZar)}`);
+  lines.push(`Total: ${formatZAR(quote.total)}`);
   return lines.join("\n");
 }

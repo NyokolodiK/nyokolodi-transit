@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveFare } from "./booking";
 import {
+  detectCorridor,
   findLocationForAddress,
   findRouteForTrip,
   routesByHub,
@@ -25,7 +26,10 @@ function googleAddressFare(
     vehicle,
     pickup,
     dropoff,
-    deadheadDistanceKm: String(route?.deadheadDistanceKm ?? 0),
+    hubToPickupKm:
+      route !== null ? String(route.hubToPickupKm) : "",
+    dropoffToHubKm:
+      route !== null ? String(route.dropoffToHubKm) : "",
     distanceKm: String(route?.distanceKm ?? 45),
     charterHours: "4",
     pickupDate: "2025-03-03",
@@ -41,7 +45,8 @@ test("resolves Google Places airport addresses to fixed corridors", () => {
   const inbound = findRouteForTrip(OR_TAMBO_GOOGLE, CENTURION_GOOGLE);
   assert.equal(inbound?.slug, "or-tambo-airport-to-centurion");
   assert.equal(inbound?.corridor, "centurion_or_tambo");
-  assert.ok((inbound?.deadheadDistanceKm ?? 0) > 0);
+  assert.equal(inbound?.corridor, "centurion_or_tambo");
+  assert.ok((inbound?.hubToPickupKm ?? 0) > 0);
 
   const lanseria = findRouteForTrip(CENTURION_GOOGLE, LANSERIA_GOOGLE);
   assert.equal(lanseria?.slug, "centurion-to-lanseria-airport");
@@ -87,7 +92,7 @@ test("Google Places airport addresses receive the advertised corridor fares", ()
   const orTamboDzire = googleAddressFare(
     CENTURION_GOOGLE,
     OR_TAMBO_GOOGLE,
-    "suzuki_dzire"
+    "suzuki-dzire"
   );
   assert.equal(orTamboDzire.total, 590);
   assert.equal(orTamboDzire.display, "R 590");
@@ -96,7 +101,7 @@ test("Google Places airport addresses receive the advertised corridor fares", ()
   const orTamboH6 = googleAddressFare(
     CENTURION_GOOGLE,
     OR_TAMBO_GOOGLE,
-    "haval_h6_gt"
+    "haval-h6-gt"
   );
   assert.equal(orTamboH6.total, 790);
   assert.equal(orTamboH6.tollsIncluded, true);
@@ -104,16 +109,53 @@ test("Google Places airport addresses receive the advertised corridor fares", ()
   const lanseriaDzire = googleAddressFare(
     CENTURION_GOOGLE,
     LANSERIA_GOOGLE,
-    "suzuki_dzire"
+    "suzuki-dzire"
   );
   assert.equal(lanseriaDzire.total, 650);
 
   const lanseriaH6 = googleAddressFare(
     CENTURION_GOOGLE,
     LANSERIA_GOOGLE,
-    "haval_h6_gt"
+    "haval-h6-gt"
   );
   assert.equal(lanseriaH6.total, 850);
+});
+
+test("detectCorridor recognises explicit zones and coordinates", () => {
+  assert.equal(
+    detectCorridor(
+      { zone: "centurion" },
+      { zone: "lanseria-airport" }
+    ),
+    "centurion_lanseria"
+  );
+  assert.equal(
+    detectCorridor(
+      { coordinates: { lat: -25.8603, lng: 28.1894 } },
+      { coordinates: { lat: -26.1392, lng: 28.246 } }
+    ),
+    "centurion_or_tambo"
+  );
+  assert.equal(
+    detectCorridor("Pinehaven", "Lanseria International Airport"),
+    null
+  );
+  assert.equal(
+    detectCorridor(
+      { address: "Pretoria CBD, Gauteng" },
+      { address: "OR Tambo International Airport" }
+    ),
+    null
+  );
+  // Pretoria CBD coordinates sit just outside the Centurion zone and must
+  // not receive the flat Centurion airport corridor fare.
+  assert.equal(
+    detectCorridor(
+      { coordinates: { lat: -25.7479, lng: 28.2293 } },
+      { coordinates: { lat: -26.1392, lng: 28.246 } }
+    ),
+    null
+  );
 });
 
 test("route hub grouping remains intact after corridor matching changes", () => {
