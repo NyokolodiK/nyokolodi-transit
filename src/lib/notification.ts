@@ -59,6 +59,9 @@ export interface BookingNotification extends BookingPricingSnapshot {
   name: string;
   phone: string;
   email: string;
+  /** Set for bookings created inside the corporate portal. */
+  corporateAccountId?: string;
+  costCentreId?: string;
 }
 
 export interface QuoteNotification {

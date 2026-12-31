@@ -94,6 +94,39 @@ Staff manage operations at **`/dispatch`** (login at `/dispatch/login`). Apply
 - Operations live in `src/lib/dispatch/`: pure rules in `operations.ts`,
   persistence in `store.ts`, orchestration in `service.ts`, auth in `auth.ts`.
 
+### Corporate accounts & monthly invoicing
+Corporate clients get a self-service portal at **`/corporate`** (sign-in at
+`/corporate/login`). Apply `010_corporate_accounts.sql` first.
+
+- **Passwordless auth**: members request a single-use magic link by email
+  (`POST /api/corporate/auth/request`, rate limited). The link expires in 15
+  minutes; `GET /api/corporate/auth/verify` exchanges it for an HMAC-signed,
+  httpOnly `nyo_corp` session cookie lasting 7 days. Signing uses
+  `CORPORATE_SESSION_SECRET` (falls back to `CONFIRMATION_SECRET`, then
+  `SUPABASE_SERVICE_ROLE_KEY`).
+- **Roles**: `admin` manages members, cost centres and invoices; `booker` books
+  trips and manages saved routes/schedules; `viewer` is read-only.
+- **Account features**: saved routes, cost centres, recurring schedules
+  (daily/weekly/monthly, pause/resume), team invitations, and corporate trip
+  booking (`paymentMethod: "corporate"`, linked by `corporate_account_id` and
+  `cost_centre_id`). Corporate bookings skip payment and are billed monthly.
+- **Monthly statements & invoices**: `/corporate` shows billable trips per
+  month grouped by cost centre. Admins issue a single numbered invoice
+  (`INV-YYYYMM-…`); a printable/PDF-ready statement is available at
+  `GET /api/corporate/statements/print?period=YYYY-MM`. Customer-facing views
+  expose only an all-in fare per trip — internal pricing mechanics stay out of
+  the portal and statements.
+- **Bootstrap a new account** (staff only) with
+  `POST /api/corporate/admin/accounts` and
+  `Authorization: Bearer $CORPORATE_ADMIN_TOKEN`:
+  `{ "name", "billingEmail", "paymentTermsDays", "adminEmail", "adminName" }`.
+  An invitation magic link is emailed to the admin when email delivery is
+  configured; `inviteSent` in the response reports whether it was accepted.
+- **Configuration**: `CORPORATE_SESSION_SECRET`, `CORPORATE_ADMIN_TOKEN`,
+  `NEXT_PUBLIC_SITE_URL` (used to build magic links). Business logic lives in
+  `src/lib/corporate/` (`security`, `validation`, `statements`, `store`,
+  `service`).
+
 ### Pricing
 Pricing lives in **one pure module**: `src/lib/pricing/` (`config.ts` for the
 typed configuration, `holidays.ts` for SA public holidays, `calculateQuote.ts`

@@ -14,11 +14,15 @@ test("normalizePaymentMethod defaults to eft and recognizes cash variants", () =
   assert.equal(normalizePaymentMethod("Bank Transfer"), "eft");
   assert.equal(normalizePaymentMethod("cash"), "cash");
   assert.equal(normalizePaymentMethod("Cash on pickup"), "cash");
+  assert.equal(normalizePaymentMethod("corporate"), "corporate");
+  assert.equal(normalizePaymentMethod("Corporate Account (Monthly Invoice)"), "corporate");
+  assert.equal(normalizePaymentMethod("Account invoice"), "corporate");
 });
 
 test("formatPaymentMethod returns human-readable labels", () => {
   assert.equal(formatPaymentMethod("eft"), "Bank EFT");
   assert.equal(formatPaymentMethod("cash"), "Cash on Pickup");
+  assert.equal(formatPaymentMethod("corporate"), "Corporate Account (Monthly Invoice)");
 });
 
 test("getEftBankDetails returns null when required fields are missing", () => {

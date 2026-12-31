@@ -89,11 +89,17 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
                 `After dispatch confirms, pay via Bank EFT using reference ${data.reference} and send your Proof of Payment on WhatsApp.`,
                 "Once payment reflects, your trip is confirmed and driver details are shared before pickup.",
               ]
-            : [
-                "We review your route, vehicle availability and final fare.",
-                "Dispatch sends you the booking confirmation.",
-                "Pay cash directly to your driver on pickup.",
-              ]
+            : paymentMethod === "corporate"
+              ? [
+                  "We review your route, vehicle availability and final fare.",
+                  "This trip is billed to your corporate account — no payment is needed now.",
+                  "Your monthly statement will include this trip with its reference and cost centre.",
+                ]
+              : [
+                  "We review your route, vehicle availability and final fare.",
+                  "Dispatch sends you the booking confirmation.",
+                  "Pay cash directly to your driver on pickup.",
+                ]
         }
       />
 

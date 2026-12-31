@@ -1,10 +1,11 @@
-export type PaymentMethod = "eft" | "cash";
+export type PaymentMethod = "eft" | "cash" | "corporate";
 
 export const DEFAULT_PAYMENT_METHOD: PaymentMethod = "eft";
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   eft: "Bank EFT",
   cash: "Cash on Pickup",
+  corporate: "Corporate Account (Monthly Invoice)",
 };
 
 export interface EftBankDetails {
@@ -21,6 +22,14 @@ export interface EftBankDetails {
  */
 export function normalizePaymentMethod(value?: string): PaymentMethod {
   const normalized = (value ?? "").trim().toLowerCase();
+  if (
+    normalized === "corporate" ||
+    normalized.includes("corporate") ||
+    normalized.includes("invoice") ||
+    normalized.includes("account")
+  ) {
+    return "corporate";
+  }
   if (normalized === "cash" || normalized.includes("cash")) return "cash";
   return "eft";
 }
