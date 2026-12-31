@@ -115,6 +115,15 @@ export default function Footer({ onBookRideClick }: FooterProps) {
                   <span>Contact</span>
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/bookings/manage"
+                  className="hover:text-emerald-300 transition-colors flex items-center gap-1.5"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-500" />
+                  <span>Manage Booking</span>
+                </Link>
+              </li>
             </ul>
           </div>
 
