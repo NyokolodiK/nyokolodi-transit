@@ -16,6 +16,9 @@ import QuoteNotificationEmail from "@/emails/QuoteNotification";
 import QuoteConfirmationEmail from "@/emails/QuoteConfirmation";
 import ContactNotificationEmail from "@/emails/ContactNotification";
 import ContactConfirmationEmail from "@/emails/ContactConfirmation";
+import PortalChangeRequestEmail from "@/emails/PortalChangeRequest";
+import type { BookingRecord } from "./bookings-store";
+import type { PortalChangeRequest } from "./portal/presenter";
 
 export interface SendResult {
   ok: boolean;
@@ -186,6 +189,39 @@ export async function sendBookingConfirmed(
     `Booking confirmed — ${payload.reference} | ${SITE.name}`,
     <BookingConfirmedEmail {...payload} />
   );
+}
+
+export async function sendPortalChangeRequest({
+  booking,
+  request,
+}: {
+  booking: BookingRecord;
+  request: PortalChangeRequest;
+}): Promise<SendResult> {
+  const resend = getResend();
+  if (!resend) {
+    return {
+      ok: false,
+      error: "Email service is not configured (missing RESEND_API_KEY).",
+    };
+  }
+  const recipients = getBusinessRecipients();
+  if (recipients.length === 0) {
+    return { ok: false, error: "No notification recipients configured." };
+  }
+  const label =
+    request.request_type === "cancel" ? "Cancellation request" : "Reschedule request";
+  const html = await render(
+    <PortalChangeRequestEmail booking={booking} request={request} />
+  );
+  const { error } = await resend.emails.send({
+    from: getFrom(),
+    to: recipients,
+    subject: `${label} — ${booking.reference} | ${SITE.name}`,
+    html,
+    ...(booking.customer_email ? { replyTo: booking.customer_email } : {}),
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 export interface BookingReplyEmailInput {
