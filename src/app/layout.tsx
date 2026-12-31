@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import ChatWidget from "@/components/chat/ChatWidget";
+import PublicChatWidget from "@/components/PublicChatWidget";
 import WhatsAppClickTracker from "@/components/WhatsAppClickTracker";
 import Providers from "./providers";
 
@@ -38,7 +38,7 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-[#FAFDFB] text-gray-900 selection:bg-nyokolodi-green selection:text-white">
         <Providers>
           {children}
-          <ChatWidget />
+          <PublicChatWidget />
           <WhatsAppClickTracker />
         </Providers>
       </body>
