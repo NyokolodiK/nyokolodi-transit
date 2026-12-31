@@ -1,7 +1,6 @@
 import {
   DEFAULT_VEHICLE,
   MANUAL_CONFIRMATION_MESSAGE,
-  PER_VEHICLE_POSITIONING_NOTE,
   PRICING_CONFIG,
   VEHICLE_TIERS,
   getCorridorFare,
@@ -271,55 +270,18 @@ function formatBreakdownMessage(params: {
       ? `Trip: ${trip.origin} → ${trip.destination}`
       : null;
 
-  const minimumAdjustment = quote.minFareApplied
-    ? Math.max(
-        0,
-        quote.subtotalBeforeSurcharges -
-          (quote.tripCost + quote.deadheadFee + quote.emptyReturnFee)
-      )
-    : 0;
-  const tripFare = roundMoney(
-    quote.tripCost +
-      minimumAdjustment +
-      quote.emptyReturnFee +
-      quote.costFloorAdjustment
-  );
   const lines = [
     title,
     tripLine,
     `Vehicle: ${quote.vehicleLabel}`,
-    `Trip Distance: ${quote.tripKm} km`,
-    `${quote.pricingMode === "corridor" ? "Airport Transfer" : "Trip Fare"}: ${formatZAR(tripFare)}`,
-    `Positioning Fee: ${formatZAR(quote.deadheadFee)}`,
-  ];
-
-  if (quote.returnDiscount > 0) {
-    lines.push(`Return Discount: ${formatSignedDiscount(quote.returnDiscount)}`);
-  }
-  lines.push(`After-Hours: ${formatZAR(quote.afterHoursFee)}`);
-  if (quote.holidayFee > 0) {
-    lines.push(`Holiday Surcharge: ${formatZAR(quote.holidayFee)}`);
-  }
-  if (quote.waitingFee > 0) {
-    lines.push(`Waiting: ${formatZAR(quote.waitingFee)}`);
-  }
-  if (quote.tolls > 0) {
-    lines.push(`Tolls: ${formatZAR(quote.tolls)}`);
-  }
-
-  lines.push(
     quote.needsManualConfirmation
-      ? `Final Total: ${MANUAL_CONFIRMATION_MESSAGE}`
-      : `Final Total: ${formatZAR(quote.total)}`
-  );
-
-  lines.push(PER_VEHICLE_POSITIONING_NOTE);
-  lines.push(
+      ? `Fare: ${MANUAL_CONFIRMATION_MESSAGE}`
+      : `Fare: ${formatZAR(quote.total)}`,
     quote.pricingMode === "corridor"
       ? "Includes tolls. Parking excluded."
-      : "Tolls (if any) and parking excluded."
-  );
-  lines.push("Estimate only — final fare confirmed by dispatch.");
+      : "Tolls (if any) and parking excluded.",
+    "Estimate only — final fare confirmed by dispatch.",
+  ];
 
   return lines
     .filter((line): line is string => Boolean(line))
@@ -333,8 +295,9 @@ function formatBreakdownMessage(params: {
  * Order of calculation:
  * - Corridor: fixed daytime one-way rate overrides distance and positioning.
  * - Distance <= threshold: tripKm × ratePerKm + excess hub positioning legs.
- * - Distance > threshold: tripKm × ratePerKm + empty-return recovery (no
- *   hub positioning), with a configurable flag.
+ * - Distance > threshold: first threshold km at ratePerKm, remaining km at
+ *   the tier's long-distance rate (when configured), plus empty-return
+ *   recovery (no hub positioning), with a configurable flag.
  * - Apply the vehicle minimum fare to the pre-surcharge subtotal, then apply
  *   return-trip discount, after-hours/holiday surcharges and waiting.
  * - Round only the client-facing final total to the nearest R10.
@@ -393,7 +356,14 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
       ? roundMoney(corridorFare * PRICING_CONFIG.returnTripDiscountRate)
       : 0;
   } else {
-    const oneLegTripCost = roundMoney(tripKm * tier.ratePerKm);
+    const thresholdKm = PRICING_CONFIG.longDistanceThresholdKm;
+    const longDistanceRate = tier.longDistanceRatePerKm;
+    const oneLegTripCost = roundMoney(
+      isLongDistance && longDistanceRate !== undefined
+        ? thresholdKm * tier.ratePerKm +
+            (tripKm - thresholdKm) * longDistanceRate
+        : tripKm * tier.ratePerKm
+    );
     tripCost = roundMoney(oneLegTripCost * (isRoundTrip ? 2 : 1));
 
     if (!isLongDistance) {
@@ -406,8 +376,9 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
         dropoffToHubKm - PRICING_CONFIG.freeHubRadiusKm
       );
       billableDeadheadKm = deadheadPickupKm + deadheadReturnKm;
-      deadheadFee = roundMoney(
-        billableDeadheadKm * PRICING_CONFIG.deadheadRatePerKm
+      deadheadFee = Math.min(
+        roundMoney(billableDeadheadKm * PRICING_CONFIG.deadheadRatePerKm),
+        PRICING_CONFIG.deadheadCapZar
       );
     } else {
       // Long-distance trips do not stack R5/km hub positioning; the
@@ -425,7 +396,7 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
       }
     }
 
-    const preMinimum = tripCost + deadheadFee + emptyReturnFee;
+    const preMinimum = roundMoney(tripCost + deadheadFee + emptyReturnFee);
     minFareApplied = preMinimum < tier.minFare;
     subtotalBeforeSurcharges = Math.max(tier.minFare, preMinimum);
 

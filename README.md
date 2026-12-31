@@ -69,11 +69,11 @@ form, route pages, AI chat, WhatsApp assistant and emails — uses the same
 hybrid distance + corridor engine. **Rates are per vehicle, never per
 passenger**, and include positioning from the Centurion hub.
 
-| Vehicle | Rate / km | Minimum fare | Operating cost floor / km | Day charter |
-|---|---|---|---|---|
-| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R400 | R5.20 | R400/hr (2-hr min) |
-| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R650 | R7.70 | R400/hr (2-hr min) |
-| Group Shuttle (minibus, 5–14 pax, quote-only) | R18 | R800 | R10.00 | R600/hr (2-hr min) |
+| Vehicle | Rate / km | Long-distance / km (>100 km) | Minimum fare | Operating cost floor / km | Day charter |
+|---|---|---|---|---|---|
+| Suzuki Dzire (sedan, 1–4 pax) | R12.50 | R9.20 | R400 | R5.20 | R400/hr (2-hr min) |
+| Haval H6 GT (luxury SUV, 1–4 pax) | R15.50 | R11.50 | R650 | R7.70 | R400/hr (2-hr min) |
+| Group Shuttle (minibus, 5–14 pax, quote-only) | R18 | R18 | R800 | R10.00 | R600/hr (2-hr min) |
 
 **Fixed daytime one-way airport corridors** (all-inclusive, tolls included,
 parking excluded):
@@ -86,26 +86,30 @@ parking excluded):
 - **Non-corridor trips up to 100 km:** `tripKm × ratePerKm` plus hub
   positioning. The first 20 km from the Centurion hub to pickup and the first
   20 km from drop-off back to the hub are free; excess positioning is R5.00/km
-  per leg. The vehicle minimum fare is compared against this pre-surcharge
-  subtotal.
-- **Long-distance trips over 100 km:** no R5/km hub positioning is added.
-  One-way trips without a return load add an empty-return recovery of 50% of
-  the one-leg trip cost; round trips and trips with a return load do not.
+  per leg, capped at R250 per quote. The vehicle minimum fare is compared
+  against this pre-surcharge subtotal.
+- **Long-distance trips over 100 km:** no R5/km hub positioning is added. The
+  first 100 km use the standard rate and the remaining kilometres use the
+  tier's reduced long-distance rate (Dzire R9.20/km, Haval R11.50/km; Group
+  Shuttle stays at R18/km). One-way trips without a return load add an
+  empty-return recovery of 18% of the one-leg trip cost; round trips and trips
+  with a return load do not. For example, a 283 km one-way Dzire trip is
+  R2,933.60 trip fare + R528.05 recovery = **R3,460** rounded.
 - **No-loss floor:** distance quotes are floored at the vehicle's operating
   cost floor × actual vehicle km driven (including free hub legs and the
   return-to-hub leg). When the normal fare is lower, the difference is applied
-  internally (rounded up to R10) and folded into the customer-facing trip fare
-  so no internal recovery or adjustment lines are shown. The Dzire and Haval
-  floors are set to the highest values that keep the required benchmark fares
-  exact (e.g. Pinehaven → Lanseria at R750/R500), with the Group Shuttle
-  quote-only vehicle repriced above its own floor. Fixed corridor fares remain
-  commercial flat rates.
-- **Customer-facing display:** quotes, WhatsApp and emails show only
-  customer-safe lines (`Trip Distance`, `Trip Fare` / `Airport Transfer`,
-  `Positioning Fee`, `After-Hours`, `Final Total`) and the per-vehicle hub note.
-  Internal fields (`pricingMode`, deadhead, empty-return, minimum-fare and
-  cost-floor adjustments, and detailed breakdowns) remain in the quote data and
-  staff notification only.
+  internally (rounded up to R10) and folded into the all-in fare so no internal
+  recovery or adjustment lines are shown. The Dzire and Haval floors are set
+  to the highest values that keep the required benchmark fares exact (e.g.
+  Pinehaven → Lanseria at R750/R500), with the Group Shuttle quote-only vehicle
+  repriced above its own floor. Fixed corridor fares remain commercial flat
+  rates.
+- **Customer-facing display:** quotes, chat, WhatsApp and customer emails show
+  a single all-in fare (with a customer-safe explanation only). They do not
+  show fare breakdowns, positioning-fee rows, the per-vehicle/hub note,
+  `pricingMode`, or minimum-fare/empty-return/cost-floor adjustments. Those
+  internal fields and itemised breakdowns remain in the quote data and staff
+  notification only.
 - **Return trips:** 10% off the return leg only, applied before surcharges.
 - **Waiting:** R200/hour, default 0.
 - **Time surcharges:** after-hours pickups 21:00–06:00 SAST inclusive add 15%

@@ -651,7 +651,6 @@ export default function ChatBookingCard({
             display={fare.display}
             explanation={fare.explanation}
             tollsIncluded={fare.tollsIncluded}
-            lineItems={fare.lineItems}
             needsManualConfirmation={fare.needsManualConfirmation}
             manualConfirmationMessage={fare.manualConfirmationMessage}
             alternateVehicle={alternateDzire}

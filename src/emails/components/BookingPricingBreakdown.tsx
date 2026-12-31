@@ -1,10 +1,7 @@
 import React from "react";
 import { Text } from "@react-email/components";
 import type { BookingNotification } from "@/lib/notification";
-import {
-  PER_VEHICLE_POSITIONING_NOTE,
-  getBookingPricingDisplayItems,
-} from "@/lib/pricing";
+import { getBookingPricingDisplayItems } from "@/lib/pricing";
 import { COLORS, FONT_STACK } from "../theme";
 import { DetailsCard } from "./DetailsCard";
 
@@ -38,7 +35,6 @@ export function BookingPricingBreakdown({
       <DetailsCard
         items={items.map((item) => ({ label: item.label, value: item.value }))}
       />
-      <Text style={note}>{PER_VEHICLE_POSITIONING_NOTE}</Text>
     </>
   );
 }
@@ -50,13 +46,5 @@ const sectionLabel: React.CSSProperties = {
   fontWeight: 700,
   letterSpacing: "0.08em",
   textTransform: "uppercase",
-  fontFamily: FONT_STACK,
-};
-
-const note: React.CSSProperties = {
-  margin: "-10px 0 22px",
-  color: COLORS.brandDark,
-  fontSize: "12px",
-  lineHeight: "1.55",
   fontFamily: FONT_STACK,
 };

@@ -117,7 +117,7 @@ test("quote template uses its own name and parameters", async () => {
   );
 });
 
-test("WhatsApp confirmation text includes itemised lines and hub note without internal mechanics", () => {
+test("WhatsApp confirmation text shows only the all-in fare without breakdown", () => {
   const text = buildWhatsAppConfirmationText({
     ...BOOKING,
     pricingMode: "distance",
@@ -138,14 +138,9 @@ test("WhatsApp confirmation text includes itemised lines and hub note without in
     needsManualConfirmation: false,
   });
 
+  assert.match(text, /Fare: R 750/);
   assert.doesNotMatch(
     text,
-    /pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
+    /Trip Distance|Trip Fare|Positioning Fee|After-Hours|Final Total|per vehicle|Centurion hub|pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
   );
-  assert.match(text, /Trip Distance: 21 km/);
-  assert.match(text, /Trip Fare: R 475/);
-  assert.match(text, /Positioning Fee: R 175/);
-  assert.match(text, /After-Hours: R 97\.50/);
-  assert.match(text, /Final Total: R 750/);
-  assert.match(text, /Per vehicle rate — includes Centurion hub positioning/);
 });
