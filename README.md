@@ -60,6 +60,21 @@ dispatch confirmation instead of treating cash requests as already confirmed,
 and `005_booking_pricing.sql` to persist the itemised pricing snapshot with
 each booking (booking inserts fall back cleanly until it is applied).
 
+### Dispatch dashboard
+Staff manage operations at **`/dispatch`** (login at `/dispatch/login`). Apply
+`008_dispatch_operations.sql` first.
+
+- Access is gated by `DISPATCH_ADMIN_PASSWORD` plus a signed, httpOnly 12-hour
+  session cookie (`DISPATCH_SESSION_SECRET` → `CONFIRMATION_SECRET` →
+  `SUPABASE_SERVICE_ROLE_KEY`). Login attempts are rate limited per IP.
+- The dashboard lists bookings with status/search filters, revenue and pipeline
+  metrics, customer contact links and internal pricing snapshots (staff only).
+- Status changes follow an explicit state machine; marking a booking
+  `confirmed_paid` triggers the customer confirmation email once. Drivers,
+  vehicle registrations and internal notes are stored on the booking.
+- Operations live in `src/lib/dispatch/`: pure rules in `operations.ts`,
+  persistence in `store.ts`, orchestration in `service.ts`, auth in `auth.ts`.
+
 ### Pricing
 Pricing lives in **one pure module**: `src/lib/pricing/` (`config.ts` for the
 typed configuration, `holidays.ts` for SA public holidays, `calculateQuote.ts`
