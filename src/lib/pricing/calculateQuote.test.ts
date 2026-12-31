@@ -103,17 +103,19 @@ test("required scenario 1: Pinehaven to Lanseria Haval at 05:00 SAST", () => {
   assert.equal(result.rawTotal, 747.5);
   assert.equal(result.total, 750);
   assert.equal(result.needsManualConfirmation, false);
-  assert.ok(result.lineItems.some((item) => item.label === "Base Trip"));
-  assert.ok(
-    result.lineItems.some((item) => item.label === "Hub Positioning Fee")
-  );
-  assert.ok(
-    result.lineItems.some((item) => item.label === "After-Hours Surcharge")
-  );
-  assert.ok(
-    result.lineItems.some((item) => item.label === "Return Discount")
-  );
+  assert.ok(result.lineItems.some((item) => item.label === "Trip Fare"));
+  assert.ok(result.lineItems.some((item) => item.label === "Positioning Fee"));
+  assert.ok(result.lineItems.some((item) => item.label === "After-Hours"));
   assert.ok(result.lineItems.some((item) => item.label === "Final Total"));
+  assert.ok(
+    result.lineItems.every(
+      (item) =>
+        item.key !== "minimum" &&
+        item.key !== "cost-floor" &&
+        item.key !== "empty-return" &&
+        !/minimum|cost recovery|empty-return/i.test(item.label)
+    )
+  );
 });
 
 test("required scenario 2: Pinehaven to Lanseria Dzire at 05:00 SAST", () => {
@@ -349,17 +351,25 @@ test("operating cost floor protects thin distance quotes without changing requir
   assert.equal(dzireDay.costFloorApplied, true);
   assert.equal(dzireDay.rawTotal, 500);
   assert.equal(dzireDay.total, 500);
+  // Internal recovery is folded into the customer-facing trip fare.
   assert.ok(
     dzireDay.lineItems.some(
       (item) =>
-        item.key === "cost-floor" &&
-        item.label === "Minimum Cost Recovery" &&
-        item.amount === 62.5
+        item.key === "base" && item.label === "Trip Fare" && item.amount === 325
     )
   );
-  assert.match(
+  assert.ok(
+    dzireDay.lineItems.every(
+      (item) =>
+        item.key !== "cost-floor" &&
+        !/minimum|cost recovery/i.test(item.label)
+    )
+  );
+  assert.match(dzireDay.formattedWhatsAppConfirmation, /Trip Fare: R 325/);
+  assert.match(dzireDay.formattedWhatsAppConfirmation, /Final Total: R 500/);
+  assert.doesNotMatch(
     dzireDay.formattedWhatsAppConfirmation,
-    /Minimum Cost Recovery: R 62\.50/
+    /pricingMode|Minimum|Cost Recovery|Empty-Return/i
   );
   const internal = formatInternalBreakdown(dzireDay);
   assert.match(internal, /Actual vehicle distance: 96 km/);
@@ -524,7 +534,7 @@ test("distance return trips discount 10% off the return leg only", () => {
   assert.equal(result.total, 950);
 });
 
-test("WhatsApp summary includes pricing mode, itemised lines and hub note", () => {
+test("WhatsApp summary includes itemised lines and hub note without internal mechanics", () => {
   const result = quote({
     vehicle: "haval-h6-gt",
     tripKm: 21,
@@ -534,11 +544,15 @@ test("WhatsApp summary includes pricing mode, itemised lines and hub note", () =
     trip: { origin: "Pinehaven", destination: "Lanseria" },
   });
 
-  assert.match(result.formattedWhatsAppConfirmation, /pricingMode: distance/);
   assert.match(result.formattedWhatsAppConfirmation, /Trip Distance: 21 km/);
+  assert.match(result.formattedWhatsAppConfirmation, /Trip Fare: R 475/);
   assert.match(result.formattedWhatsAppConfirmation, /Positioning Fee: R 175/);
   assert.match(result.formattedWhatsAppConfirmation, /After-Hours: R 97\.50/);
   assert.match(result.formattedWhatsAppConfirmation, /Final Total: R 750/);
+  assert.doesNotMatch(
+    result.formattedWhatsAppConfirmation,
+    /pricingMode|Minimum|Cost Recovery|Empty-Return|deadhead/i
+  );
   assert.ok(
     result.formattedWhatsAppSummary.includes(PER_VEHICLE_POSITIONING_NOTE)
   );
@@ -565,8 +579,8 @@ test("customer explanation and internal breakdown stay aligned with the engine",
     pickupDateTime: "2025-03-03T05:00:00+02:00",
   });
   const explanation = formatCustomerExplanation(distance);
-  assert.match(explanation, /21 km trip/);
-  assert.match(explanation, /after-hours/);
+  assert.equal(explanation, "Private transfer · after-hours pickup");
+  assert.doesNotMatch(explanation, /21 km|minimum|%|R 650/i);
 
   const internal = formatInternalBreakdown(distance);
   assert.match(internal, /Pricing mode: distance/);

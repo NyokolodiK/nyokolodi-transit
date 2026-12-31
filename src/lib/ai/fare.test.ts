@@ -131,6 +131,9 @@ test("estimateDirectiveFare applies long-distance H6 GT rates and empty-return r
   assert.equal(estimate?.deadheadFee, 0);
   assert.equal(estimate?.emptyReturnFee, 1247.75);
   assert.equal(estimate?.total, 3740);
-  assert.equal(estimate?.explanation, "161 km trip");
-  assert.doesNotMatch(estimate?.explanation ?? "", /intercity fee|empty return/i);
+  assert.equal(estimate?.explanation, "Private transfer");
+  assert.doesNotMatch(
+    estimate?.explanation ?? "",
+    /intercity fee|empty return|minimum|km trip|cost floor/i
+  );
 });

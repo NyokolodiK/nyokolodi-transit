@@ -48,6 +48,7 @@ function summaryLines(payload: NotificationPayload): string[] {
       deadheadFee: payload.deadheadFee,
       emptyReturnFee: payload.emptyReturnFee,
       costFloorAdjustment: payload.costFloorAdjustment,
+      subtotalBeforeSurcharges: payload.subtotalBeforeSurcharges,
       returnDiscount: payload.returnDiscount,
       afterHoursFee: payload.afterHoursFee,
       holidayFee: payload.holidayFee,

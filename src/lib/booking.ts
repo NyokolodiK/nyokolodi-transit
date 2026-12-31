@@ -116,6 +116,7 @@ export interface FareResult {
   operatingCostFloor: number;
   costFloorAdjustment: number;
   costFloorApplied: boolean;
+  subtotalBeforeSurcharges: number;
   afterHoursFee: number;
   holidayFee: number;
   waitingFee: number;
@@ -184,6 +185,7 @@ export function resolveFare(values: FareValues): FareResult {
       operatingCostFloor: 0,
       costFloorAdjustment: 0,
       costFloorApplied: false,
+      subtotalBeforeSurcharges: charterFare.total,
       afterHoursFee: 0,
       holidayFee: 0,
       waitingFee: 0,
@@ -256,6 +258,7 @@ export function resolveFare(values: FareValues): FareResult {
     operatingCostFloor: quote.operatingCostFloor,
     costFloorAdjustment: quote.costFloorAdjustment,
     costFloorApplied: quote.costFloorApplied,
+    subtotalBeforeSurcharges: quote.subtotalBeforeSurcharges,
     afterHoursFee: quote.afterHoursFee,
     holidayFee: quote.holidayFee,
     waitingFee: quote.waitingFee,

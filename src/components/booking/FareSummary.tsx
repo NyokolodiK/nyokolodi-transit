@@ -2,7 +2,6 @@ import {
   MANUAL_CONFIRMATION_MESSAGE,
   PER_VEHICLE_RATES_NOTE,
   PRICING_CONFIG,
-  type PricingMode,
   type QuoteLineItem,
 } from "@/lib/pricing";
 
@@ -10,7 +9,6 @@ interface FareSummaryProps {
   display: string;
   explanation: string;
   tollsIncluded?: boolean;
-  pricingMode?: PricingMode;
   lineItems?: QuoteLineItem[];
   needsManualConfirmation?: boolean;
   manualConfirmationMessage?: string | null;
@@ -21,7 +19,6 @@ export default function FareSummary({
   display,
   explanation,
   tollsIncluded = false,
-  pricingMode,
   lineItems = [],
   needsManualConfirmation = false,
   manualConfirmationMessage,
@@ -71,12 +68,6 @@ export default function FareSummary({
               View fare breakdown
             </summary>
             <dl className="mt-2 space-y-1 text-[11px]">
-              {pricingMode && (
-                <div className="flex items-center justify-between gap-3 text-gray-500">
-                  <dt>pricingMode</dt>
-                  <dd className="font-medium text-gray-700">{pricingMode}</dd>
-                </div>
-              )}
               {lineItems.map((item) => (
                 <div
                   key={item.key}

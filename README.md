@@ -93,12 +93,19 @@ parking excluded):
   the one-leg trip cost; round trips and trips with a return load do not.
 - **No-loss floor:** distance quotes are floored at the vehicle's operating
   cost floor × actual vehicle km driven (including free hub legs and the
-  return-to-hub leg). When the normal fare is lower, a transparent "Minimum
-  Cost Recovery" line lifts it to the floor (rounded up to R10). The Dzire and
-  Haval floors are set to the highest values that keep the required benchmark
-  fares exact (e.g. Pinehaven → Lanseria at R750/R500), with the Group Shuttle
+  return-to-hub leg). When the normal fare is lower, the difference is applied
+  internally (rounded up to R10) and folded into the customer-facing trip fare
+  so no internal recovery or adjustment lines are shown. The Dzire and Haval
+  floors are set to the highest values that keep the required benchmark fares
+  exact (e.g. Pinehaven → Lanseria at R750/R500), with the Group Shuttle
   quote-only vehicle repriced above its own floor. Fixed corridor fares remain
   commercial flat rates.
+- **Customer-facing display:** quotes, WhatsApp and emails show only
+  customer-safe lines (`Trip Distance`, `Trip Fare` / `Airport Transfer`,
+  `Positioning Fee`, `After-Hours`, `Final Total`) and the per-vehicle hub note.
+  Internal fields (`pricingMode`, deadhead, empty-return, minimum-fare and
+  cost-floor adjustments, and detailed breakdowns) remain in the quote data and
+  staff notification only.
 - **Return trips:** 10% off the return leg only, applied before surcharges.
 - **Waiting:** R200/hour, default 0.
 - **Time surcharges:** after-hours pickups 21:00–06:00 SAST inclusive add 15%

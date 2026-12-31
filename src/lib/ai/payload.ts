@@ -58,6 +58,7 @@ export function directiveToPayload(
     operatingCostFloor: estimate?.operatingCostFloor,
     costFloorAdjustment: estimate?.costFloorAdjustment,
     costFloorApplied: estimate?.costFloorApplied,
+    subtotalBeforeSurcharges: estimate?.subtotalBeforeSurcharges,
     afterHoursFee: estimate?.afterHoursFee,
     holidayFee: estimate?.holidayFee,
     waitingFee: estimate?.waitingFee,

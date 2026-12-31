@@ -368,6 +368,9 @@ export default function BookingForm({
         ? undefined
         : fare.costFloorAdjustment,
       costFloorApplied: fare.isCharter ? undefined : fare.costFloorApplied,
+      subtotalBeforeSurcharges: fare.isCharter
+        ? undefined
+        : fare.subtotalBeforeSurcharges,
       afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
       holidayFee: fare.isCharter ? undefined : fare.holidayFee,
       waitingFee: fare.isCharter ? undefined : fare.waitingFee,
@@ -726,7 +729,6 @@ export default function BookingForm({
         display={fare.display}
         explanation={fare.explanation}
         tollsIncluded={fare.tollsIncluded}
-        pricingMode={fare.isCharter ? undefined : fare.pricingMode}
         lineItems={fare.lineItems}
         needsManualConfirmation={fare.needsManualConfirmation}
         manualConfirmationMessage={fare.manualConfirmationMessage}

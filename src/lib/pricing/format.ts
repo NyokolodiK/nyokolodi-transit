@@ -29,6 +29,7 @@ export interface BookingPricingDisplayInput {
   waitingFee?: number;
   tolls?: number;
   costFloorAdjustment?: number;
+  subtotalBeforeSurcharges?: number;
   total?: number;
   fare?: string;
   needsManualConfirmation?: boolean;
@@ -58,70 +59,81 @@ export function getBookingPricingDisplayItems(
   const waiting = input.waitingFee ?? 0;
   const tolls = input.tolls ?? 0;
 
-  const items: BookingPricingDisplayItem[] = [
-    {
-      label: "pricingMode",
-      value: input.pricingMode ?? "distance",
-    },
-    {
-      label: "Trip Distance",
-      value: `${tripKm ?? 0} km`,
-    },
-  ];
-
-  if (tripCost !== undefined) {
-    items.push({
-      label:
-        input.pricingMode === "corridor"
-          ? "Corridor Rate"
-          : "Base Trip / Corridor Rate",
-      value: formatZAR(tripCost),
-    });
-  }
-  items.push({
-    label: "Positioning Fee",
-    value: formatZAR(positioning),
-  });
-  if (emptyReturn > 0) {
-    items.push({
-      label: "Empty-Return Fee",
-      value: formatZAR(emptyReturn),
-    });
-  }
-  if (returnDiscount > 0) {
-    items.push({
-      label: "Return Discount",
-      value: `-${formatZAR(returnDiscount)}`,
-    });
-  }
-  items.push({
-    label: "After-Hours",
-    value: formatZAR(afterHours),
-  });
-  if (holiday > 0) {
-    items.push({
-      label: "Holiday Surcharge",
-      value: formatZAR(holiday),
-    });
-  }
-  if (waiting > 0) {
-    items.push({
-      label: "Waiting",
-      value: formatZAR(waiting),
-    });
-  }
-  if (tolls > 0) {
-    items.push({
-      label: "Tolls",
-      value: formatZAR(tolls),
-    });
-  }
   const costFloorAdjustment = input.costFloorAdjustment ?? 0;
-  if (costFloorAdjustment > 0) {
+  const baseTripCost = tripCost ?? 0;
+  const minimumAdjustment =
+    input.subtotalBeforeSurcharges !== undefined
+      ? Math.max(
+          0,
+          Math.round(
+            (input.subtotalBeforeSurcharges -
+              (baseTripCost + positioning + emptyReturn)) *
+              100
+          ) / 100
+        )
+      : 0;
+  // Keep internal minimum-fare, empty-return and cost-floor adjustments inside
+  // the customer-facing trip fare rather than exposing internal line items.
+  const tripFare =
+    Math.round(
+      (baseTripCost +
+        minimumAdjustment +
+        emptyReturn +
+        costFloorAdjustment) *
+        100
+    ) / 100;
+
+  const items: BookingPricingDisplayItem[] = [];
+  if (tripKm !== undefined && tripKm > 0) {
     items.push({
-      label: "Minimum Cost Recovery",
-      value: formatZAR(costFloorAdjustment),
+      label: "Trip Distance",
+      value: `${tripKm} km`,
     });
+  }
+
+  const hasHybridPricing =
+    input.pricingMode !== undefined || tripCost !== undefined;
+  if (hasHybridPricing) {
+    items.push(
+      {
+        label:
+          input.pricingMode === "corridor" ? "Airport Transfer" : "Trip Fare",
+        value: formatZAR(tripFare),
+      },
+      {
+        label: "Positioning Fee",
+        value: formatZAR(positioning),
+      }
+    );
+
+    if (returnDiscount > 0) {
+      items.push({
+        label: "Return Discount",
+        value: `-${formatZAR(returnDiscount)}`,
+      });
+    }
+    items.push({
+      label: "After-Hours",
+      value: formatZAR(afterHours),
+    });
+    if (holiday > 0) {
+      items.push({
+        label: "Holiday Surcharge",
+        value: formatZAR(holiday),
+      });
+    }
+    if (waiting > 0) {
+      items.push({
+        label: "Waiting",
+        value: formatZAR(waiting),
+      });
+    }
+    if (tolls > 0) {
+      items.push({
+        label: "Tolls",
+        value: formatZAR(tolls),
+      });
+    }
   }
 
   items.push({

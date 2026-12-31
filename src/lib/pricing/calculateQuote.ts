@@ -133,7 +133,7 @@ export interface QuoteBreakdown {
   lineItems: QuoteLineItem[];
   /** Plain-language, all-in estimate ready to send to a customer. */
   formattedWhatsAppSummary: string;
-  /** Itemised WhatsApp confirmation text including pricingMode. */
+  /** Customer-facing itemised WhatsApp confirmation text. */
   formattedWhatsAppConfirmation: string;
 }
 
@@ -186,49 +186,42 @@ function buildLineItems(params: {
     total,
   } = params;
 
+  // Fold internal minimum-fare, empty-return and cost-floor adjustments into
+  // the customer-facing trip fare so no internal pricing mechanics leak.
+  const tripFare = roundMoney(
+    tripCost + minimumFareAdjustment + emptyReturnFee + costFloorAdjustment
+  );
   const items: QuoteLineItem[] = [
     {
       key: "base",
-      label: pricingMode === "corridor" ? "Corridor Rate" : "Base Trip",
-      amount: tripCost,
-      display: formatZAR(tripCost),
+      label: pricingMode === "corridor" ? "Airport Transfer" : "Trip Fare",
+      amount: tripFare,
+      display: formatZAR(tripFare),
     },
     {
       key: "positioning",
-      label: "Hub Positioning Fee",
+      label: "Positioning Fee",
       amount: deadheadFee,
       display: formatZAR(deadheadFee),
     },
   ];
 
-  if (minimumFareAdjustment > 0) {
+  if (returnDiscount > 0) {
     items.push({
-      key: "minimum",
-      label: "Minimum Fare Adjustment",
-      amount: minimumFareAdjustment,
-      display: formatZAR(minimumFareAdjustment),
+      key: "return-discount",
+      label: "Return Discount",
+      amount: -returnDiscount,
+      display: formatSignedDiscount(returnDiscount),
     });
   }
-  if (emptyReturnFee > 0) {
+  if (afterHoursFee > 0) {
     items.push({
-      key: "empty-return",
-      label: "Empty-Return Fee",
-      amount: emptyReturnFee,
-      display: formatZAR(emptyReturnFee),
+      key: "after-hours",
+      label: "After-Hours",
+      amount: afterHoursFee,
+      display: formatZAR(afterHoursFee),
     });
   }
-  items.push({
-    key: "return-discount",
-    label: "Return Discount",
-    amount: -returnDiscount,
-    display: returnDiscount > 0 ? formatSignedDiscount(returnDiscount) : formatZAR(0),
-  });
-  items.push({
-    key: "after-hours",
-    label: "After-Hours Surcharge",
-    amount: afterHoursFee,
-    display: formatZAR(afterHoursFee),
-  });
   if (holidayFee > 0) {
     items.push({
       key: "holiday",
@@ -251,14 +244,6 @@ function buildLineItems(params: {
       label: "Tolls",
       amount: tolls,
       display: formatZAR(tolls),
-    });
-  }
-  if (costFloorAdjustment > 0) {
-    items.push({
-      key: "cost-floor",
-      label: "Minimum Cost Recovery",
-      amount: costFloorAdjustment,
-      display: formatZAR(costFloorAdjustment),
     });
   }
 
@@ -286,31 +271,28 @@ function formatBreakdownMessage(params: {
       ? `Trip: ${trip.origin} → ${trip.destination}`
       : null;
 
+  const minimumAdjustment = quote.minFareApplied
+    ? Math.max(
+        0,
+        quote.subtotalBeforeSurcharges -
+          (quote.tripCost + quote.deadheadFee + quote.emptyReturnFee)
+      )
+    : 0;
+  const tripFare = roundMoney(
+    quote.tripCost +
+      minimumAdjustment +
+      quote.emptyReturnFee +
+      quote.costFloorAdjustment
+  );
   const lines = [
     title,
     tripLine,
     `Vehicle: ${quote.vehicleLabel}`,
-    `pricingMode: ${quote.pricingMode}`,
     `Trip Distance: ${quote.tripKm} km`,
-    `Base Trip / Corridor Rate: ${formatZAR(quote.tripCost)}`,
+    `${quote.pricingMode === "corridor" ? "Airport Transfer" : "Trip Fare"}: ${formatZAR(tripFare)}`,
     `Positioning Fee: ${formatZAR(quote.deadheadFee)}`,
   ];
 
-  if (quote.minFareApplied) {
-    const minimumAdjustment = Math.max(
-      0,
-      quote.subtotalBeforeSurcharges -
-        (quote.tripCost + quote.deadheadFee + quote.emptyReturnFee)
-    );
-    if (minimumAdjustment > 0) {
-      lines.push(
-        `Minimum Fare Adjustment: ${formatZAR(minimumAdjustment)}`
-      );
-    }
-  }
-  if (quote.emptyReturnFee > 0) {
-    lines.push(`Empty-Return Fee: ${formatZAR(quote.emptyReturnFee)}`);
-  }
   if (quote.returnDiscount > 0) {
     lines.push(`Return Discount: ${formatSignedDiscount(quote.returnDiscount)}`);
   }
@@ -323,11 +305,6 @@ function formatBreakdownMessage(params: {
   }
   if (quote.tolls > 0) {
     lines.push(`Tolls: ${formatZAR(quote.tolls)}`);
-  }
-  if (quote.costFloorAdjustment > 0) {
-    lines.push(
-      `Minimum Cost Recovery: ${formatZAR(quote.costFloorAdjustment)}`
-    );
   }
 
   lines.push(
@@ -649,36 +626,30 @@ export function calculateQuote(input: QuoteInput): QuoteBreakdown {
 
 /**
  * Plain-language, customer-facing fare explanation. Never mentions internal
- * positioning, empty-return or discount mechanics.
+ * positioning, empty-return, minimum-fare, cost-floor or discount mechanics.
  */
 export function formatCustomerExplanation(quote: QuoteBreakdown): string {
-  const tier = getVehicleTier(quote.vehicle);
   const parts: string[] = [];
 
   if (quote.pricingMode === "corridor") {
     parts.push("Fixed airport fare", "tolls included");
   } else {
-    parts.push(`${quote.tripKm} km trip`);
-    if (quote.minFareApplied) {
-      parts.push(`minimum ${formatZAR(tier.minFare)} applied`);
-    }
+    parts.push("Private transfer");
   }
   if (quote.isRoundTrip) {
     parts.push("return trip");
   }
   if (quote.isAfterHours) {
-    parts.push(`incl. ${PRICING_CONFIG.afterHoursPercent}% after-hours`);
+    parts.push("after-hours pickup");
   }
   if (quote.holidayFee > 0) {
-    parts.push(
-      `incl. ${PRICING_CONFIG.publicHolidayPercent}% holiday surcharge`
-    );
+    parts.push("public holiday pickup");
   }
   if (quote.waitingFee > 0) {
-    parts.push("incl. waiting");
+    parts.push("including waiting");
   }
   if (quote.tolls > 0) {
-    parts.push(`incl. ${formatZAR(quote.tolls)} tolls`);
+    parts.push("incl. tolls");
   }
 
   return parts.join(" · ");

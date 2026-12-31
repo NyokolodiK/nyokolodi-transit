@@ -247,6 +247,9 @@ export function buildChatBookingPayload(
       ? undefined
       : fare.costFloorAdjustment,
     costFloorApplied: fare.isCharter ? undefined : fare.costFloorApplied,
+    subtotalBeforeSurcharges: fare.isCharter
+      ? undefined
+      : fare.subtotalBeforeSurcharges,
     afterHoursFee: fare.isCharter ? undefined : fare.afterHoursFee,
     holidayFee: fare.isCharter ? undefined : fare.holidayFee,
     waitingFee: fare.isCharter ? undefined : fare.waitingFee,

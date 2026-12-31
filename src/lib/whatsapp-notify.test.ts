@@ -117,7 +117,7 @@ test("quote template uses its own name and parameters", async () => {
   );
 });
 
-test("WhatsApp confirmation text includes pricing mode, itemised lines and hub note", () => {
+test("WhatsApp confirmation text includes itemised lines and hub note without internal mechanics", () => {
   const text = buildWhatsAppConfirmationText({
     ...BOOKING,
     pricingMode: "distance",
@@ -127,6 +127,8 @@ test("WhatsApp confirmation text includes pricing mode, itemised lines and hub n
     tripCost: 325.5,
     deadheadFee: 175,
     emptyReturnFee: 0,
+    minFareApplied: true,
+    subtotalBeforeSurcharges: 650,
     afterHoursFee: 97.5,
     holidayFee: 0,
     waitingFee: 0,
@@ -136,8 +138,12 @@ test("WhatsApp confirmation text includes pricing mode, itemised lines and hub n
     needsManualConfirmation: false,
   });
 
-  assert.match(text, /pricingMode: distance/);
+  assert.doesNotMatch(
+    text,
+    /pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
+  );
   assert.match(text, /Trip Distance: 21 km/);
+  assert.match(text, /Trip Fare: R 475/);
   assert.match(text, /Positioning Fee: R 175/);
   assert.match(text, /After-Hours: R 97\.50/);
   assert.match(text, /Final Total: R 750/);

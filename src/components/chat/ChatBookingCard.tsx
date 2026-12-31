@@ -228,7 +228,7 @@ export default function ChatBookingCard({
         setDistanceStatus("auto");
         setDistanceNote(
           result.needsManualConfirmation
-            ? "Trip distance calculated; hub positioning requires manual confirmation."
+            ? "Route calculated — we'll confirm the fare for this trip manually."
             : "Calculated from your addresses."
         );
       } catch {
@@ -651,7 +651,6 @@ export default function ChatBookingCard({
             display={fare.display}
             explanation={fare.explanation}
             tollsIncluded={fare.tollsIncluded}
-            pricingMode={fare.isCharter ? undefined : fare.pricingMode}
             lineItems={fare.lineItems}
             needsManualConfirmation={fare.needsManualConfirmation}
             manualConfirmationMessage={fare.manualConfirmationMessage}
