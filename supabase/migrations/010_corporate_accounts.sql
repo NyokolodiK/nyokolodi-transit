@@ -101,6 +101,16 @@ alter table public.corporate_saved_routes enable row level security;
 alter table public.corporate_recurring_schedules enable row level security;
 alter table public.corporate_invoices enable row level security;
 
+-- Corporate trips are billed monthly, so the bookings payment method check
+-- must accept "corporate" alongside the existing EFT and cash options.
+alter table public.bookings
+  drop constraint if exists bookings_payment_method_check;
+
+alter table public.bookings
+  add constraint bookings_payment_method_check check (
+    payment_method in ('eft', 'cash', 'corporate')
+  );
+
 -- Link bookings to corporate accounts and cost centres for monthly billing.
 alter table public.bookings
   add column if not exists corporate_account_id uuid references public.corporate_accounts(id) on delete set null,
