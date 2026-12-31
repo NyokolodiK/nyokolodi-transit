@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MANUAL_CONFIRMATION_MESSAGE,
-  PER_VEHICLE_POSITIONING_NOTE,
   PRICING_CONFIG,
   VEHICLE_TIERS,
   calculateCharterFare,
@@ -31,15 +30,18 @@ function quote(overrides: Partial<QuoteInput> = {}) {
 test("pricing config centralises vehicle rates, hub settings and rules", () => {
   assert.equal(VEHICLE_TIERS["suzuki-dzire"].ratePerKm, 12.5);
   assert.equal(VEHICLE_TIERS["suzuki-dzire"].baseRatePerKm, 12.5);
+  assert.equal(VEHICLE_TIERS["suzuki-dzire"].longDistanceRatePerKm, 9.2);
   assert.equal(VEHICLE_TIERS["suzuki-dzire"].minFare, 400);
   assert.equal(VEHICLE_TIERS["haval-h6-gt"].ratePerKm, 15.5);
   assert.equal(VEHICLE_TIERS["haval-h6-gt"].baseRatePerKm, 15.5);
+  assert.equal(VEHICLE_TIERS["haval-h6-gt"].longDistanceRatePerKm, 11.5);
   assert.equal(VEHICLE_TIERS["haval-h6-gt"].minFare, 650);
 
   assert.equal(PRICING_CONFIG.freeHubRadiusKm, 20);
   assert.equal(PRICING_CONFIG.deadheadRatePerKm, 5);
+  assert.equal(PRICING_CONFIG.deadheadCapZar, 250);
   assert.equal(PRICING_CONFIG.longDistanceThresholdKm, 100);
-  assert.equal(PRICING_CONFIG.emptyReturnMultiplier, 0.5);
+  assert.equal(PRICING_CONFIG.emptyReturnMultiplier, 0.18);
   assert.equal(PRICING_CONFIG.emptyReturnEnabled, true);
   assert.equal(PRICING_CONFIG.afterHoursPercent, 15);
   assert.equal(PRICING_CONFIG.afterHoursCapZar, 120);
@@ -238,7 +240,7 @@ test("required scenario 6: after-hours surcharge is inclusive at boundaries and 
   }
 });
 
-test("required scenario 7: long-distance trips skip positioning and add empty-return fee", () => {
+test("required scenario 7: long-distance trips use reduced marginal rates and 18% empty-return recovery", () => {
   const dzire = quote({
     vehicle: "suzuki-dzire",
     tripKm: 120,
@@ -247,12 +249,13 @@ test("required scenario 7: long-distance trips skip positioning and add empty-re
   });
   assert.equal(dzire.pricingMode, "distance");
   assert.equal(dzire.longDistanceApplied, true);
-  assert.equal(dzire.tripCost, 1500);
+  // First 100 km at R12.50, remaining 20 km at R9.20.
+  assert.equal(dzire.tripCost, 1434);
   assert.equal(dzire.deadheadFee, 0);
   assert.equal(dzire.billableDeadheadKm, 0);
-  assert.equal(dzire.emptyReturnFee, 750);
-  assert.equal(dzire.subtotalBeforeSurcharges, 2250);
-  assert.equal(dzire.total, 2250);
+  assert.equal(dzire.emptyReturnFee, 258.12);
+  assert.equal(dzire.subtotalBeforeSurcharges, 1692.12);
+  assert.equal(dzire.total, 1690);
   assert.equal(
     dzire.subtotalBeforeSurcharges,
     dzire.tripCost + dzire.emptyReturnFee
@@ -264,10 +267,24 @@ test("required scenario 7: long-distance trips skip positioning and add empty-re
     hubToPickupKm: 40,
     dropoffToHubKm: 40,
   });
-  assert.equal(haval.tripCost, 1860);
+  // First 100 km at R15.50, remaining 20 km at R11.50.
+  assert.equal(haval.tripCost, 1780);
   assert.equal(haval.deadheadFee, 0);
-  assert.equal(haval.emptyReturnFee, 930);
-  assert.equal(haval.total, 2790);
+  assert.equal(haval.emptyReturnFee, 320.4);
+  assert.equal(haval.total, 2100);
+
+  // Long one-way trip: 283 km Dzire -> R2,933.60 trip + R528.05 recovery.
+  const longDzire = quote({
+    vehicle: "suzuki-dzire",
+    tripKm: 283,
+    hubToPickupKm: 0,
+    dropoffToHubKm: 283,
+  });
+  assert.equal(longDzire.tripCost, 2933.6);
+  assert.equal(longDzire.emptyReturnFee, 528.05);
+  assert.equal(longDzire.subtotalBeforeSurcharges, 3461.65);
+  assert.equal(longDzire.operatingCostFloor, 2950);
+  assert.equal(longDzire.total, 3460);
 
   // Return loads and round trips do not carry an empty-return recovery.
   const withReturnLoad = quote({
@@ -277,7 +294,7 @@ test("required scenario 7: long-distance trips skip positioning and add empty-re
     hasReturnLoad: true,
   });
   assert.equal(withReturnLoad.emptyReturnFee, 0);
-  assert.equal(withReturnLoad.total, 1500);
+  assert.equal(withReturnLoad.total, 1430);
 
   const roundTrip = quote({
     tripKm: 120,
@@ -286,8 +303,24 @@ test("required scenario 7: long-distance trips skip positioning and add empty-re
     isRoundTrip: true,
   });
   assert.equal(roundTrip.emptyReturnFee, 0);
-  assert.equal(roundTrip.returnDiscount, 150);
-  assert.equal(roundTrip.total, 2850);
+  assert.equal(roundTrip.returnDiscount, 143.4);
+  assert.equal(roundTrip.total, 2720);
+});
+
+test("hub positioning fee is capped at R250 per short-distance quote", () => {
+  const result = quote({
+    tripKm: 100,
+    hubToPickupKm: 80,
+    dropoffToHubKm: 80,
+  });
+  // 60 km excess on each leg = 120 billable km, capped at R250.
+  assert.equal(result.deadheadPickupKm, 60);
+  assert.equal(result.deadheadReturnKm, 60);
+  assert.equal(result.billableDeadheadKm, 120);
+  assert.equal(result.deadheadFee, 250);
+  assert.equal(result.tripCost, 1250);
+  assert.equal(result.subtotalBeforeSurcharges, 1500);
+  assert.equal(result.total, 1500);
 });
 
 test("required scenario 8: missing hub positioning leg requires manual confirmation", () => {
@@ -351,7 +384,7 @@ test("operating cost floor protects thin distance quotes without changing requir
   assert.equal(dzireDay.costFloorApplied, true);
   assert.equal(dzireDay.rawTotal, 500);
   assert.equal(dzireDay.total, 500);
-  // Internal recovery is folded into the customer-facing trip fare.
+  // Internal recovery is folded into the quote data, not into customer output.
   assert.ok(
     dzireDay.lineItems.some(
       (item) =>
@@ -365,11 +398,10 @@ test("operating cost floor protects thin distance quotes without changing requir
         !/minimum|cost recovery/i.test(item.label)
     )
   );
-  assert.match(dzireDay.formattedWhatsAppConfirmation, /Trip Fare: R 325/);
-  assert.match(dzireDay.formattedWhatsAppConfirmation, /Final Total: R 500/);
+  assert.match(dzireDay.formattedWhatsAppConfirmation, /Fare: R 500/);
   assert.doesNotMatch(
     dzireDay.formattedWhatsAppConfirmation,
-    /pricingMode|Minimum|Cost Recovery|Empty-Return/i
+    /Trip Fare|Positioning Fee|After-Hours|Final Total|pricingMode|Minimum|Cost Recovery|Empty-Return/i
   );
   const internal = formatInternalBreakdown(dzireDay);
   assert.match(internal, /Actual vehicle distance: 96 km/);
@@ -399,15 +431,15 @@ test("long-distance operating floor counts each driven kilometre once", () => {
     dropoffToHubKm: 161,
     pickupDateTime: DAYTIME,
   });
-  assert.equal(sunCity.tripCost, 2495.5);
+  assert.equal(sunCity.tripCost, 2251.5);
   assert.equal(sunCity.deadheadFee, 0);
-  assert.equal(sunCity.emptyReturnFee, 1247.75);
+  assert.equal(sunCity.emptyReturnFee, 405.27);
   // hub -> pickup -> drop-off -> hub is 322 km, not 483 km.
   assert.equal(sunCity.actualVehicleKm, 322);
   assert.equal(sunCity.operatingCostFloor, 2480);
   assert.equal(sunCity.costFloorAdjustment, 0);
   assert.equal(sunCity.costFloorApplied, false);
-  assert.equal(sunCity.total, 3740);
+  assert.equal(sunCity.total, 2660);
 
   const shorter = quote({
     tripKm: 120,
@@ -417,7 +449,7 @@ test("long-distance operating floor counts each driven kilometre once", () => {
   assert.equal(shorter.actualVehicleKm, 200);
   assert.equal(shorter.operatingCostFloor, 1040);
   assert.equal(shorter.costFloorAdjustment, 0);
-  assert.equal(shorter.total, 2250);
+  assert.equal(shorter.total, 1690);
 });
 
 test("distance quotes never return a total below the configured operating cost floor", () => {
@@ -534,7 +566,7 @@ test("distance return trips discount 10% off the return leg only", () => {
   assert.equal(result.total, 950);
 });
 
-test("WhatsApp summary includes itemised lines and hub note without internal mechanics", () => {
+test("WhatsApp summary shows only the all-in fare without internal breakdown", () => {
   const result = quote({
     vehicle: "haval-h6-gt",
     tripKm: 21,
@@ -544,17 +576,10 @@ test("WhatsApp summary includes itemised lines and hub note without internal mec
     trip: { origin: "Pinehaven", destination: "Lanseria" },
   });
 
-  assert.match(result.formattedWhatsAppConfirmation, /Trip Distance: 21 km/);
-  assert.match(result.formattedWhatsAppConfirmation, /Trip Fare: R 475/);
-  assert.match(result.formattedWhatsAppConfirmation, /Positioning Fee: R 175/);
-  assert.match(result.formattedWhatsAppConfirmation, /After-Hours: R 97\.50/);
-  assert.match(result.formattedWhatsAppConfirmation, /Final Total: R 750/);
+  assert.match(result.formattedWhatsAppConfirmation, /Fare: R 750/);
   assert.doesNotMatch(
     result.formattedWhatsAppConfirmation,
-    /pricingMode|Minimum|Cost Recovery|Empty-Return|deadhead/i
-  );
-  assert.ok(
-    result.formattedWhatsAppSummary.includes(PER_VEHICLE_POSITIONING_NOTE)
+    /Trip Distance|Trip Fare|Positioning Fee|After-Hours|Final Total|per vehicle|Centurion hub|pricingMode|Minimum|Cost Recovery|Empty-Return|deadhead/i
   );
   assert.equal(
     result.formattedWhatsAppSummary,

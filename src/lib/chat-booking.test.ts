@@ -134,16 +134,17 @@ test("resolveChatBookingFare applies long-distance, after-hours and round-trip p
   });
 
   const baseFare = resolveChatBookingFare(base);
-  assert.equal(baseFare?.total, 7480);
+  assert.equal(baseFare?.total, 4720);
   assert.equal(baseFare?.pricingMode, "distance");
-  assert.equal(baseFare?.emptyReturnFee, 2493.75);
+  assert.equal(baseFare?.tripCost, 4000.8);
+  assert.equal(baseFare?.emptyReturnFee, 720.14);
   assert.equal(baseFare?.deadheadFee, 0);
 
   const h6 = resolveChatBookingFare({ ...base, vehicle: "haval-h6-gt" });
-  assert.equal(h6?.total, 9280);
+  assert.equal(h6?.total, 5890);
 
   const afterHours = resolveChatBookingFare({ ...base, pickupTime: "23:00" });
-  assert.ok((afterHours?.total ?? 0) > 7480);
+  assert.ok((afterHours?.total ?? 0) > 4720);
   assert.equal(afterHours?.afterHoursFee, 120);
   assert.match(afterHours?.explanation ?? "", /after-hours/);
 
@@ -198,14 +199,14 @@ test("buildChatBookingPayload mirrors the booking form payload", () => {
   assert.equal(payload.type, "booking");
   assert.equal(payload.reference, "NYO-123456");
   assert.equal(payload.service, "Intercity Transfer");
-  assert.equal(payload.fare, "R 7 480");
+  assert.equal(payload.fare, "R 4 720");
   assert.equal(payload.flightNumber, undefined);
   assert.equal(payload.tripDistanceKm, 399);
   assert.equal(payload.pricingMode, "distance");
   assert.equal(payload.tripKm, 399);
   assert.equal(payload.deadheadFee, 0);
-  assert.equal(payload.emptyReturnFee, 2493.75);
-  assert.equal(payload.total, 7480);
+  assert.equal(payload.emptyReturnFee, 720.14);
+  assert.equal(payload.total, 4720);
   assert.ok(payload.lineItems && payload.lineItems.length > 0);
   assert.equal(payload.paymentMethod, "cash");
 });

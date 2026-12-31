@@ -29,7 +29,6 @@ import { routeWhatsAppLink } from "@/lib/messages";
 import { openChatBooking } from "@/lib/chat-events";
 import {
   PRICING_CONFIG,
-  PER_VEHICLE_RATES_NOTE,
   formatZAR,
   isVehicleAvailable,
   type VehicleTierId,
@@ -298,8 +297,7 @@ export default function RouteLandingPage({
           {String(PRICING_CONFIG.afterHoursEndMinute).padStart(2, "0")}) carry a{" "}
           {PRICING_CONFIG.afterHoursPercent}% surcharge capped at{" "}
           {formatZAR(PRICING_CONFIG.afterHoursCapZar)}; configured public
-          holidays add {PRICING_CONFIG.publicHolidayPercent}%.{" "}
-          {PER_VEHICLE_RATES_NOTE}
+          holidays add {PRICING_CONFIG.publicHolidayPercent}%.
         </p>
       </section>
 

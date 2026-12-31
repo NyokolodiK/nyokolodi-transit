@@ -157,7 +157,7 @@ test("business booking notification links to the signed reply page", async () =>
   }
 });
 
-test("booking confirmation email itemises hybrid pricing and states hub positioning", async () => {
+test("booking confirmation email shows only the all-in fare without internal breakdown", async () => {
   await withEmailEnv(async (calls) => {
     const result = await sendBookingConfirmed({
       ...BOOKING,
@@ -181,20 +181,56 @@ test("booking confirmation email itemises hybrid pricing and states hub position
 
     assert.equal(result.ok, true);
     const html = String(calls[0].html);
+    assert.match(html, /R 750/);
     assert.doesNotMatch(
       html,
-      /pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
+      /Trip Distance|Trip Fare|Positioning Fee|After-Hours|Final Total|per vehicle|Centurion hub|pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
     );
-    assert.match(html, /Trip Distance/);
-    assert.match(html, /21 km/);
-    assert.match(html, /Trip Fare/);
-    assert.match(html, /R 475/);
-    assert.match(html, /Positioning Fee/);
-    assert.match(html, /R 175/);
-    assert.match(html, /After-Hours/);
-    assert.match(html, /R 97\.50/);
-    assert.match(html, /Final Total/);
-    assert.match(html, /R 750/);
-    assert.match(html, /Per vehicle rate — includes Centurion hub positioning/);
   });
+});
+
+test("staff booking notification keeps the internal itemised pricing breakdown", async () => {
+  const previousSecret = process.env.CONFIRMATION_SECRET;
+  process.env.CONFIRMATION_SECRET = "test-secret";
+
+  try {
+    await withEmailEnv(async (calls) => {
+      const result = await sendNotification({
+        ...BOOKING,
+        pricingMode: "distance",
+        tripKm: 21,
+        hubToPickupKm: 40,
+        dropoffToHubKm: 35,
+        tripCost: 325.5,
+        deadheadFee: 175,
+        emptyReturnFee: 0,
+        minFareApplied: true,
+        subtotalBeforeSurcharges: 650,
+        afterHoursFee: 97.5,
+        holidayFee: 0,
+        waitingFee: 0,
+        returnDiscount: 0,
+        total: 750,
+        fare: "R 750",
+        needsManualConfirmation: false,
+      });
+
+      assert.equal(result.ok, true);
+      const html = String(calls[0].html);
+      assert.match(html, /Fare breakdown/);
+      assert.match(html, /Trip Distance/);
+      assert.match(html, /21 km/);
+      assert.match(html, /Trip Fare/);
+      assert.match(html, /R 475/);
+      assert.match(html, /Positioning Fee/);
+      assert.match(html, /R 175/);
+      assert.match(html, /After-Hours/);
+      assert.match(html, /R 97\.50/);
+      assert.match(html, /Final Total/);
+      assert.match(html, /R 750/);
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.CONFIRMATION_SECRET;
+    else process.env.CONFIRMATION_SECRET = previousSecret;
+  }
 });

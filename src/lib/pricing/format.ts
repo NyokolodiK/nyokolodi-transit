@@ -41,8 +41,8 @@ export interface BookingPricingDisplayItem {
 }
 
 /**
- * Itemised pricing rows shared by the WhatsApp confirmation text and Resend
- * booking email templates so every channel shows identical numbers.
+ * Internal/staff itemised pricing rows. Customer-facing surfaces show only
+ * the all-in total; staff notifications use this breakdown for dispatch.
  */
 export function getBookingPricingDisplayItems(
   input: BookingPricingDisplayInput

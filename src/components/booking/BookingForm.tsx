@@ -729,7 +729,6 @@ export default function BookingForm({
         display={fare.display}
         explanation={fare.explanation}
         tollsIncluded={fare.tollsIncluded}
-        lineItems={fare.lineItems}
         needsManualConfirmation={fare.needsManualConfirmation}
         manualConfirmationMessage={fare.manualConfirmationMessage}
         alternateVehicle={alternateDzire}

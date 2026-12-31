@@ -6,8 +6,9 @@
  * - Fixed daytime one-way airport corridor rates override distance/deadhead.
  * - Non-corridor trips price per vehicle using trip kilometres plus hub
  *   positioning beyond a free radius on each leg.
- * - Long-distance trips beyond the threshold skip hub positioning and instead
- *   carry a configurable empty-return recovery.
+ * - Long-distance trips beyond the threshold skip hub positioning, use a
+ *   reduced marginal rate beyond the threshold where configured, and carry a
+ *   configurable empty-return recovery.
  */
 
 export type VehicleTierId =
@@ -26,6 +27,12 @@ export interface VehicleTierConfig {
   ratePerKm: number;
   /** Backwards-compatible alias of ratePerKm used across the UI. */
   baseRatePerKm: number;
+  /**
+   * Reduced marginal rate for kilometres beyond the long-distance threshold,
+   * in ZAR per vehicle-km. Omitted for quote-only tiers that keep the standard
+   * rate and only apply the empty-return recovery.
+   */
+  longDistanceRatePerKm?: number;
   /** Minimum order fare in ZAR. */
   minFare: number;
   /**
@@ -51,6 +58,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     seats: "1-4",
     ratePerKm: 12.5,
     baseRatePerKm: 12.5,
+    longDistanceRatePerKm: 9.2,
     minFare: 400,
     operatingCostFloorPerKm: 5.2,
     charterPerHour: 400,
@@ -64,6 +72,7 @@ export const VEHICLE_TIERS: Record<VehicleTierId, VehicleTierConfig> = {
     seats: "1-4",
     ratePerKm: 15.5,
     baseRatePerKm: 15.5,
+    longDistanceRatePerKm: 11.5,
     minFare: 650,
     operatingCostFloorPerKm: 7.7,
     charterPerHour: 400,
@@ -258,12 +267,14 @@ export const PRICING_CONFIG = {
   deadheadRatePerKm: 5,
   /** Backwards-compatible alias for deadheadRatePerKm. */
   outOfZoneRatePerKm: 5,
+  /** Maximum total hub positioning fee for a short-distance quote, in ZAR. */
+  deadheadCapZar: 250,
   /** Trips longer than this skip hub positioning and use empty return. */
   longDistanceThresholdKm: 100,
   /** Configurable flag for the long-distance empty-return recovery. */
   emptyReturnEnabled: true,
-  /** Empty-return fee as a fraction of the trip cost. */
-  emptyReturnMultiplier: 0.5,
+  /** Empty-return recovery as a fraction of the one-leg trip cost (18%). */
+  emptyReturnMultiplier: 0.18,
   /** Waiting is R200/hour, default 0. */
   waitingRatePerHour: 200,
   /** 10% off the return leg only when both legs are booked together. */
@@ -298,9 +309,3 @@ export const PRICING_CONFIG = {
 
 export const MANUAL_CONFIRMATION_MESSAGE =
   "Manual route confirmation required (outside instant quote radius)";
-
-export const PER_VEHICLE_POSITIONING_NOTE =
-  "Per vehicle rate — includes Centurion hub positioning";
-
-export const PER_VEHICLE_RATES_NOTE =
-  "Rates are per vehicle (not per passenger) and include positioning from our Centurion hub.";

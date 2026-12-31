@@ -1,15 +1,12 @@
 import {
   MANUAL_CONFIRMATION_MESSAGE,
-  PER_VEHICLE_RATES_NOTE,
   PRICING_CONFIG,
-  type QuoteLineItem,
 } from "@/lib/pricing";
 
 interface FareSummaryProps {
   display: string;
   explanation: string;
   tollsIncluded?: boolean;
-  lineItems?: QuoteLineItem[];
   needsManualConfirmation?: boolean;
   manualConfirmationMessage?: string | null;
   alternateVehicle?: { label: string; display: string } | null;
@@ -19,7 +16,6 @@ export default function FareSummary({
   display,
   explanation,
   tollsIncluded = false,
-  lineItems = [],
   needsManualConfirmation = false,
   manualConfirmationMessage,
   alternateVehicle,
@@ -48,10 +44,6 @@ export default function FareSummary({
             ? "Tolls included · Parking excluded"
             : "Tolls & parking excluded"}
         </span>
-        <span className="mt-1 block text-[11px] text-gray-500">
-          {PER_VEHICLE_RATES_NOTE}
-        </span>
-
         {alternateVehicle && !needsManualConfirmation && (
           <p className="mt-2 inline-flex max-w-full items-center rounded-full border border-emerald-100 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900">
             <span className="truncate">
@@ -62,28 +54,6 @@ export default function FareSummary({
           </p>
         )}
 
-        {lineItems.length > 0 && (
-          <details className="mt-2 rounded-xl border border-emerald-100/80 bg-white/70 px-2.5 py-2">
-            <summary className="cursor-pointer select-none list-none text-[11px] font-semibold text-[#146C36] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146C36]">
-              View fare breakdown
-            </summary>
-            <dl className="mt-2 space-y-1 text-[11px]">
-              {lineItems.map((item) => (
-                <div
-                  key={item.key}
-                  className={`flex items-center justify-between gap-3 ${
-                    item.key === "total"
-                      ? "border-t border-emerald-100 pt-1 font-bold text-gray-900"
-                      : "text-gray-600"
-                  }`}
-                >
-                  <dt>{item.label}</dt>
-                  <dd>{item.display}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-        )}
       </div>
       <div className="shrink-0 text-right text-[11px] text-gray-500">
         <span className="block font-medium text-emerald-800">Estimate only</span>
