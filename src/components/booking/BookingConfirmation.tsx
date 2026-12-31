@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CheckCircle2, MessageSquare } from "lucide-react";
 import { BookingSummary } from "@/lib/booking";
 import { formatPaymentMethod } from "@/lib/payment";
@@ -96,6 +97,13 @@ export default function BookingConfirmation({
         >
           Close Window
         </Button>
+
+        <Link
+          href={`/bookings/manage?reference=${encodeURIComponent(summary.reference)}`}
+          className="block text-xs font-semibold text-[#146C36] underline underline-offset-2 hover:text-[#0E4D25]"
+        >
+          Manage or view your booking
+        </Link>
       </div>
     </div>
   );
