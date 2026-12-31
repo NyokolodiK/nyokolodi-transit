@@ -34,6 +34,10 @@ export interface BookingRecord {
   customer_phone: string;
   customer_email: string;
   confirmed_at?: string;
+  payment_status?: "unpaid" | "pending" | "deposit_paid" | "paid" | "failed" | "refunded";
+  paid_cents?: number;
+  payment_provider?: string;
+  payment_reference?: string;
 }
 
 export interface SupabaseConfig {

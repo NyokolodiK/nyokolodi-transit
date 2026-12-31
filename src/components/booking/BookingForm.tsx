@@ -9,6 +9,7 @@ import {
   Building2,
   Calendar,
   Clock,
+  CreditCard,
   Mail,
   MessageSquare,
   Route,
@@ -693,10 +694,15 @@ export default function BookingForm({
           <legend className="block text-xs font-medium text-gray-700 mb-1.5">
             Payment Method
           </legend>
-          <div className="grid grid-cols-2 gap-2.5">
-            {(["eft", "cash"] as const).map((method) => {
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {(["eft", "cash", "online"] as const).map((method) => {
               const selected = values.paymentMethod === method;
-              const Icon = method === "eft" ? Building2 : Banknote;
+              const Icon =
+                method === "eft"
+                  ? Building2
+                  : method === "cash"
+                    ? Banknote
+                    : CreditCard;
               return (
                 <label
                   key={method}

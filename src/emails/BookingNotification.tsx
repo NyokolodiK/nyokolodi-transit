@@ -36,7 +36,7 @@ export default function BookingNotificationEmail(data: BookingNotification) {
   const customerWhatsApp = `https://wa.me/${toWhatsAppNumber(data.phone)}`;
   const paymentMethod = normalizePaymentMethod(data.paymentMethod);
   const confirmUrl =
-    paymentMethod === "eft" ? buildConfirmUrl(data.reference) : null;
+    paymentMethod !== "online" ? buildConfirmUrl(data.reference) : null;
   const replyUrl = buildReplyUrl(data.reference);
 
   return (
@@ -87,7 +87,11 @@ export default function BookingNotificationEmail(data: BookingNotification) {
         {confirmUrl && (
           <ActionButton
             href={confirmUrl}
-            label="Confirm EFT Payment Received"
+            label={
+              paymentMethod === "eft"
+                ? "Confirm EFT Payment Received"
+                : "Confirm Payment Received"
+            }
             background={COLORS.brand}
           />
         )}

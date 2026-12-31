@@ -80,6 +80,18 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
         </>
       )}
 
+      {paymentMethod === "online" && (
+        <>
+          <Text style={sectionLabel}>Online payment</Text>
+          <Text style={note}>
+            You chose to pay online. Use the secure payment options on your
+            booking confirmation screen to pay a deposit or the full fare. Your
+            booking updates automatically once payment is verified, and your
+            confirmation email follows shortly after.
+          </Text>
+        </>
+      )}
+
       <Text style={sectionLabel}>What happens next</Text>
       <Steps
         items={
@@ -89,11 +101,17 @@ export default function BookingConfirmationEmail(data: BookingNotification) {
                 `After dispatch confirms, pay via Bank EFT using reference ${data.reference} and send your Proof of Payment on WhatsApp.`,
                 "Once payment reflects, your trip is confirmed and driver details are shared before pickup.",
               ]
-            : [
-                "We review your route, vehicle availability and final fare.",
-                "Dispatch sends you the booking confirmation.",
-                "Pay cash directly to your driver on pickup.",
-              ]
+            : paymentMethod === "online"
+              ? [
+                  "We review your route and vehicle availability.",
+                  "Pay a deposit or the full fare through the secure online checkout.",
+                  "Once payment is verified, your trip is confirmed and driver details are shared before pickup.",
+                ]
+              : [
+                  "We review your route, vehicle availability and final fare.",
+                  "Dispatch sends you the booking confirmation.",
+                  "Pay cash directly to your driver on pickup.",
+                ]
         }
       />
 

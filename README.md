@@ -60,6 +60,24 @@ dispatch confirmation instead of treating cash requests as already confirmed,
 and `005_booking_pricing.sql` to persist the itemised pricing snapshot with
 each booking (booking inserts fall back cleanly until it is applied).
 
+### Online payments & deposits
+Customers can choose **Pay Online** at checkout and settle either a configurable
+deposit (default 30%, rounded up to the next rand) or the full all-in fare
+through Paystack hosted checkout (card and instant EFT). Apply
+`006_online_payments.sql` first.
+
+- `PAYSTACK_SECRET_KEY` enables the feature; without it the booking flow stays
+  EFT/cash only and payment endpoints return a clear 503.
+- `PAYMENT_DEPOSIT_PERCENT` (1–100) controls the deposit share.
+- Paystack webhooks are verified with HMAC-SHA512 and reconciled idempotently
+  from the `payments` ledger, so retries never double-credit a booking. A full
+  settlement confirms the booking; a deposit marks it `deposit_paid` while
+  dispatch still owns availability confirmation.
+- Checkout redirects back to `/payments/complete?reference=...`, which shows a
+  minimal status page without exposing customer details.
+- Providers implement the small `PaymentProvider` interface in
+  `src/lib/payments/provider.ts`; Paystack is the first adapter.
+
 ### Pricing
 Pricing lives in **one pure module**: `src/lib/pricing/` (`config.ts` for the
 typed configuration, `holidays.ts` for SA public holidays, `calculateQuote.ts`

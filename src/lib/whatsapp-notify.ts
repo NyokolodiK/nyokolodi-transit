@@ -42,7 +42,13 @@ function summaryLines(payload: NotificationPayload): string[] {
       `When: ${payload.date || "As soon as possible"} ${payload.time}`.trim(),
       `Vehicle: ${payload.vehicle}`,
       `Fare: ${payload.fare}`,
-      `Payment: ${payload.paymentMethod === "cash" ? "Cash on pickup" : "Bank EFT"}`,
+      `Payment: ${
+        payload.paymentMethod === "cash"
+          ? "Cash on pickup"
+          : payload.paymentMethod === "online"
+            ? "Online payment"
+            : "Bank EFT"
+      }`,
       "Our team will confirm your driver details shortly.",
     ];
   }

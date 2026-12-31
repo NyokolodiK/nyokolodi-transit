@@ -1,4 +1,5 @@
-import { CheckCircle2, MessageSquare } from "lucide-react";
+import { useState } from "react";
+import { CheckCircle2, CreditCard, MessageSquare } from "lucide-react";
 import { BookingSummary } from "@/lib/booking";
 import { formatPaymentMethod } from "@/lib/payment";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -8,10 +9,44 @@ interface BookingConfirmationProps {
   onClose: () => void;
 }
 
+type PaymentChoice = "deposit" | "full";
+
 export default function BookingConfirmation({
   summary,
   onClose,
 }: BookingConfirmationProps) {
+  const [paying, setPaying] = useState<PaymentChoice | null>(null);
+  const [paymentError, setPaymentError] = useState("");
+
+  const startOnlinePayment = async (kind: PaymentChoice) => {
+    setPaymentError("");
+    setPaying(kind);
+    try {
+      const response = await fetch("/api/payments/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference: summary.reference, kind }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        authorizationUrl?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.authorizationUrl) {
+        setPaymentError(
+          data.error || "We couldn't start the online payment. Please try again."
+        );
+        setPaying(null);
+        return;
+      }
+      window.location.href = data.authorizationUrl;
+    } catch {
+      setPaymentError(
+        "We couldn't reach the payment service. Please try again or use WhatsApp."
+      );
+      setPaying(null);
+    }
+  };
+
   return (
     <div className="text-center py-4">
       <div className="w-16 h-16 rounded-full bg-[#EAF7EE] text-[#146C36] flex items-center justify-center mx-auto mb-4">
@@ -73,6 +108,44 @@ export default function BookingConfirmation({
           <span className="font-semibold text-gray-900">{summary.reference}</span>{" "}
           and send proof of payment on WhatsApp.
         </p>
+      )}
+
+      {summary.paymentMethod === "online" && (
+        <div className="mt-4 max-w-md mx-auto rounded-2xl border border-emerald-100 bg-[#FAFDFB] p-4">
+          <p className="text-xs font-semibold text-gray-800">
+            Secure your ride now with card or instant EFT.
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
+            Pay a deposit today and the balance before pickup, or settle the full
+            fare. Your booking updates automatically once payment is verified.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              className="w-full py-2.5 text-xs"
+              isLoading={paying === "deposit"}
+              disabled={paying !== null}
+              onClick={() => void startOnlinePayment("deposit")}
+            >
+              <CreditCard className="h-4 w-4" />
+              <span>Pay Deposit</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full py-2.5 text-xs"
+              isLoading={paying === "full"}
+              disabled={paying !== null}
+              onClick={() => void startOnlinePayment("full")}
+            >
+              <span>Pay Full Fare</span>
+            </Button>
+          </div>
+          {paymentError && (
+            <p className="mt-2 text-xs font-medium text-red-600">{paymentError}</p>
+          )}
+        </div>
       )}
 
       <div className="mt-6 space-y-2.5">
