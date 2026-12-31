@@ -169,6 +169,7 @@ test("booking confirmation email itemises hybrid pricing and states hub position
       deadheadFee: 175,
       emptyReturnFee: 0,
       minFareApplied: true,
+      subtotalBeforeSurcharges: 650,
       afterHoursFee: 97.5,
       holidayFee: 0,
       waitingFee: 0,
@@ -180,10 +181,14 @@ test("booking confirmation email itemises hybrid pricing and states hub position
 
     assert.equal(result.ok, true);
     const html = String(calls[0].html);
-    assert.match(html, /pricingMode/);
-    assert.match(html, /distance/);
+    assert.doesNotMatch(
+      html,
+      /pricingMode|Minimum Cost Recovery|Minimum Fare|Empty-Return|operating cost/i
+    );
     assert.match(html, /Trip Distance/);
     assert.match(html, /21 km/);
+    assert.match(html, /Trip Fare/);
+    assert.match(html, /R 475/);
     assert.match(html, /Positioning Fee/);
     assert.match(html, /R 175/);
     assert.match(html, /After-Hours/);

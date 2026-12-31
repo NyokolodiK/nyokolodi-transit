@@ -32,6 +32,7 @@ export interface FareEstimate {
   operatingCostFloor?: number;
   costFloorAdjustment?: number;
   costFloorApplied?: boolean;
+  subtotalBeforeSurcharges?: number;
   afterHoursFee?: number;
   holidayFee?: number;
   waitingFee?: number;
@@ -126,6 +127,7 @@ export function estimateDirectiveFare(
     operatingCostFloor: quote.operatingCostFloor,
     costFloorAdjustment: quote.costFloorAdjustment,
     costFloorApplied: quote.costFloorApplied,
+    subtotalBeforeSurcharges: quote.subtotalBeforeSurcharges,
     afterHoursFee: quote.afterHoursFee,
     holidayFee: quote.holidayFee,
     waitingFee: quote.waitingFee,
