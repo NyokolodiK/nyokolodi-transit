@@ -49,6 +49,12 @@ export function recordToBookingNotification(
     name: record.customer_name,
     phone: record.customer_phone,
     email: record.customer_email,
+    ...(record.corporate_account_id
+      ? { corporateAccountId: record.corporate_account_id }
+      : {}),
+    ...(record.cost_centre_id
+      ? { costCentreId: record.cost_centre_id }
+      : {}),
   };
 }
 

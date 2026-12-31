@@ -34,6 +34,8 @@ export interface BookingRecord {
   customer_phone: string;
   customer_email: string;
   confirmed_at?: string;
+  corporate_account_id?: string;
+  cost_centre_id?: string;
 }
 
 export interface SupabaseConfig {
@@ -116,6 +118,10 @@ export function toBookingRecord(payload: BookingNotification): BookingRecord {
     customer_name: payload.name,
     customer_phone: payload.phone,
     customer_email: payload.email,
+    ...(payload.corporateAccountId
+      ? { corporate_account_id: payload.corporateAccountId }
+      : {}),
+    ...(payload.costCentreId ? { cost_centre_id: payload.costCentreId } : {}),
   };
 }
 

@@ -16,6 +16,7 @@ import QuoteNotificationEmail from "@/emails/QuoteNotification";
 import QuoteConfirmationEmail from "@/emails/QuoteConfirmation";
 import ContactNotificationEmail from "@/emails/ContactNotification";
 import ContactConfirmationEmail from "@/emails/ContactConfirmation";
+import CorporateMagicLinkEmail from "@/emails/CorporateMagicLink";
 
 export interface SendResult {
   ok: boolean;
@@ -185,6 +186,28 @@ export async function sendBookingConfirmed(
     payload.email,
     `Booking confirmed — ${payload.reference} | ${SITE.name}`,
     <BookingConfirmedEmail {...payload} />
+  );
+}
+
+export async function sendCorporateMagicLinkEmail(input: {
+  to: string;
+  name: string;
+  accountName: string;
+  magicUrl: string;
+  expiresMinutes: number;
+}): Promise<SendResult> {
+  if (!input.to) {
+    return { ok: false, error: "No member email address provided." };
+  }
+  return sendCustomerEmail(
+    input.to,
+    `Sign in to ${input.accountName} | ${SITE.name}`,
+    <CorporateMagicLinkEmail
+      name={input.name}
+      accountName={input.accountName}
+      magicUrl={input.magicUrl}
+      expiresMinutes={input.expiresMinutes}
+    />
   );
 }
 
