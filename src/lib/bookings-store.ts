@@ -34,6 +34,7 @@ export interface BookingRecord {
   customer_phone: string;
   customer_email: string;
   confirmed_at?: string;
+  created_at?: string;
   corporate_account_id?: string;
   cost_centre_id?: string;
 }

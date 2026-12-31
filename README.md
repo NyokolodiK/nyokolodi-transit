@@ -60,6 +60,40 @@ dispatch confirmation instead of treating cash requests as already confirmed,
 and `005_booking_pricing.sql` to persist the itemised pricing snapshot with
 each booking (booking inserts fall back cleanly until it is applied).
 
+### Customer booking portal
+Customers can open **`/bookings/manage`** (linked from the footer and the
+booking confirmation modal) to check a booking without creating an account.
+Apply `007_booking_portal.sql` first.
+
+- Lookup requires the booking **reference plus the phone number or email** on
+  the booking. Phone numbers are normalised to SA E.164 digits; mismatches and
+  missing references return the same generic response. Lookups are rate
+  limited per IP.
+- A successful lookup issues a 30-minute HMAC-signed, httpOnly session token
+  bound to that one reference (reusing `CONFIRMATION_SECRET` or the Supabase
+  service-role key). Sessions are domain-separated from confirm/reply links.
+- Customers can view status, customer-safe trip/fare details, EFT instructions
+  and submit **reschedule or cancellation requests**. Requests never mutate the
+  booking directly: they are stored as `pending` and dispatch is notified by
+  email with a signed reply link.
+- Printable invoices are generated on demand at `/api/portal/invoice` from
+  customer-safe fields only; internal pricing snapshots are never exposed.
+
+### Dispatch dashboard
+Staff manage operations at **`/dispatch`** (login at `/dispatch/login`). Apply
+`008_dispatch_operations.sql` first.
+
+- Access is gated by `DISPATCH_ADMIN_PASSWORD` plus a signed, httpOnly 12-hour
+  session cookie (`DISPATCH_SESSION_SECRET` → `CONFIRMATION_SECRET` →
+  `SUPABASE_SERVICE_ROLE_KEY`). Login attempts are rate limited per IP.
+- The dashboard lists bookings with status/search filters, revenue and pipeline
+  metrics, customer contact links and internal pricing snapshots (staff only).
+- Status changes follow an explicit state machine; marking a booking
+  `confirmed_paid` triggers the customer confirmation email once. Drivers,
+  vehicle registrations and internal notes are stored on the booking.
+- Operations live in `src/lib/dispatch/`: pure rules in `operations.ts`,
+  persistence in `store.ts`, orchestration in `service.ts`, auth in `auth.ts`.
+
 ### Corporate accounts & monthly invoicing
 Corporate clients get a self-service portal at **`/corporate`** (sign-in at
 `/corporate/login`). Apply `010_corporate_accounts.sql` first.
